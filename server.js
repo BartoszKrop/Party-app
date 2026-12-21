@@ -45,7 +45,7 @@ const wss = new WebSocketServer({ server, maxPayload: 4096 });
 // ---------- helpers ----------
 const rooms = new Map();
 const MAX_PLAYERS = 16;
-const MIN_PLAYERS = 3;
+const MIN_PLAYERS = 1;
 
 const rid = () => crypto.randomBytes(6).toString('hex');
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -185,7 +185,7 @@ function finishVote(room) {
 }
 
 // ---------- Wilkolak ----------
-const WOLF_MIN = 5;
+const WOLF_MIN = 1;
 function wolfCount(room) {
   const n = connected(room).length;
   let auto = n <= 5 ? 1 : n <= 8 ? 2 : n <= 11 ? 3 : 4;
@@ -201,8 +201,8 @@ function startWolf(room) {
   let k = 0;
   const nW = wolfCount(room);
   for (let i = 0; i < nW; i++) roles[ids[k++]] = 'wilk';
-  if (room.settings.seer) roles[ids[k++]] = 'widzaca';
-  if (room.settings.doctor && n >= 6) roles[ids[k++]] = 'lekarz';
+  if (room.settings.seer && k < ids.length) roles[ids[k++]] = 'widzaca';
+  if (room.settings.doctor && n >= 6 && k < ids.length) roles[ids[k++]] = 'lekarz';
   while (k < ids.length) roles[ids[k++]] = 'wies';
   room.round += 1;
   room.cur = null;
@@ -328,7 +328,7 @@ function wolfView(room, me, v) {
 }
 
 // ---------- Narzedzia narratora (czarne, detektyw, kalambury, ranking) ----------
-const SHOW_MIN = { czarne: 3, detektyw: 4, kalambury: 2, ranking: 2 };
+const SHOW_MIN = { czarne: 1, detektyw: 1, kalambury: 1, ranking: 1 };
 const isShow = (g) => Object.prototype.hasOwnProperty.call(SHOW_MIN, g);
 function minFor(game) {
   if (game === 'wilkolak') return WOLF_MIN;
@@ -375,15 +375,15 @@ function startShow(room) {
     const innocents = order.slice(1);
     const roomOf = {};
     innocents.forEach((id) => { roomOf[id] = pick(c.rooms); });
-    const alibiFriend = pick(innocents);
-    const fakeRoom = roomOf[alibiFriend];
+    const alibiFriend = innocents.length ? pick(innocents) : null;
+    const fakeRoom = alibiFriend ? roomOf[alibiFriend] : pick(c.rooms);
     const cards = {};
     for (const id of innocents) {
       const seen = innocents.filter((o) => o !== id && roomOf[o] === roomOf[id]).map((o) => charOf[o]);
       cards[id] = { role: 'niewinny', character: charOf[id], room: roomOf[id], seen };
     }
     cards[murdererId] = { role: 'morderca', character: charOf[murdererId], room: c.murderRoom,
-      fakeRoom, fakeSeen: [charOf[alibiFriend]] };
+      fakeRoom, fakeSeen: alibiFriend ? [charOf[alibiFriend]] : [] };
     s = { kind: game, name: c.name, intro: c.intro, victim: c.victim, murderRoom: c.murderRoom, time: c.time,
       rooms: c.rooms, cast: ids.map((id) => ({ id, character: charOf[id] })), cards, murdererId, revealed: false };
   }
@@ -599,7 +599,8 @@ wss.on('connection', (ws) => {
         const w = room.w;
         if (room.phase !== 'night' || !w || !w.alive.has(player.id)) return;
         if (!w.alive.has(m.target)) return;
-        if (w.roles[player.id] === 'wilk' && w.roles[m.target] === 'wilk') return fail('Wilkołaki nie jedzą swoich.');
+        const hasOther = [...w.alive].some((id) => w.roles[id] !== 'wilk');
+        if (hasOther && w.roles[player.id] === 'wilk' && w.roles[m.target] === 'wilk') return fail('Wilkołaki nie jedzą swoich.');
         w.acts[player.id] = m.target;
         wolfProgress(room);
         break;

@@ -211,6 +211,23 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   host.send({ t: 'sreveal' }); await wait(60);
   assert(host.state.s.murdererId, 'host ujawnia mordercę');
 
+  // --- samotny gracz: kazda gra da sie wystartowac ---
+  const solo = client(port); await solo.open;
+  solo.send({ t: 'create', name: 'Solo' }); await wait(80);
+  for (const g of ['pytania', 'slowa', 'wilkolak', 'czarne', 'detektyw', 'kalambury', 'ranking']) {
+    solo.send({ t: 'lobby' }); await wait(40);
+    solo.send({ t: 'settings', game: g }); await wait(40);
+    solo.send({ t: 'start' }); await wait(80);
+    assert.notStrictEqual(solo.state.phase, 'lobby', g + ': start dla 1 gracza');
+    assert(!solo.errors.length, g + ': bez bledu ' + solo.errors);
+  }
+  // wilkolak solo: jedyny gracz moze wykonac noc bez zawieszenia
+  solo.send({ t: 'lobby' }); await wait(40);
+  solo.send({ t: 'settings', game: 'wilkolak' }); await wait(40);
+  solo.send({ t: 'start' }); await wait(80);
+  solo.send({ t: 'wact', target: solo.me }); await wait(80);
+  assert.notStrictEqual(solo.state.phase, 'night', 'noc sie konczy');
+
   console.log('WSZYSTKIE TESTY OK');
   process.exit(0);
 })().catch((e) => { console.error('BLAD:', e); process.exit(1); });

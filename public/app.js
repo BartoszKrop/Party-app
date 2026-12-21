@@ -153,7 +153,7 @@
   const nameOf = (id) => { const p = state.players.find((x) => x.id === id); return p ? p.name : '?'; };
 
   function header() {
-    return `<div class="row" style="align-items:center"><div><b>${esc(GAMES[state.settings.game].name)}</b><div style="color:var(--mut);font-size:13px">Pokój ${esc(state.code)}${state.round ? ' · runda ' + state.round : ''}</div></div><button class="back" style="flex:none" id="leave">Wyjdź</button></div>`;
+    return `<div class="row" style="align-items:center"><div><b>${esc(GAMES[state.settings.game].name)}</b><div style="color:var(--mut);font-size:13px">Pokój ${esc(state.code)}${state.round ? ' · runda ' + state.round : ''}</div></div>${isHost() && state.phase !== 'lobby' ? '<button class="back" style="flex:none" id="hlobby">Lobby</button>' : ''}<button class="back" style="flex:none" id="leave">Wyjdź</button></div>`;
   }
 
   function playersList(opts) {
@@ -299,7 +299,8 @@
   function wNight() {
     const w = state.w; const doneN = state.players.filter((p) => p.done).length; const aliveN = state.players.filter((p) => p.alive && p.connected).length;
     if (w.dead) return `${header()}<h2>🌙 Noc ${w.night}</h2>${wSpectator()}`;
-    const targets = state.players.filter((p) => p.alive && !(w.role === 'wilk' && w.mates.includes(p.id)));
+    let targets = state.players.filter((p) => p.alive && !(w.role === 'wilk' && w.mates.includes(p.id)));
+    if (!targets.length) targets = state.players.filter((p) => p.alive);
     return `${header()}<h2>🌙 Noc ${w.night}</h2><p>Wszyscy wybierają po cichu. Nie pokazuj ekranu.</p>${wSecret()}
       ${w.acted ? `<div class="card" style="text-align:center">✔ Wybrałeś: <b>${esc(wn(w.myTarget))}</b>. Czekamy na resztę (${doneN}/${aliveN}).<br><small style="color:var(--mut)">Możesz zmienić wybór, dopóki wszyscy nie skończą.</small></div>` : '<div class="lbl">Wybierz osobę (każdy musi coś wybrać)</div>'}
       ${targets.map((p) => `<button class="vote ${w.myTarget === p.id ? 'sel' : ''}" data-wact="${esc(p.id)}">${esc(p.name)}${p.id === me ? ' (ty)' : ''}</button>`).join('')}`;
@@ -398,7 +399,7 @@
     let card = '';
     if (c) {
       const html = c.role === 'morderca'
-        ? `<div class="big">🔪 Jesteś MORDERCĄ</div><div style="font-size:15px;color:var(--mut)">Jesteś ${esc(c.character)}. O ${esc(s.time)} zabiłeś ${esc(s.victim)} w miejscu: <b>${esc(c.room)}</b>. Byłeś tam sam.</div><div class="hint">Twoje kłamstwo: byłeś w <b>${esc(c.fakeRoom)}</b> i widziałeś tam: ${c.fakeSeen.map(esc).join(', ')}. Kłam przekonująco.</div>`
+        ? `<div class="big">🔪 Jesteś MORDERCĄ</div><div style="font-size:15px;color:var(--mut)">Jesteś ${esc(c.character)}. O ${esc(s.time)} zabiłeś ${esc(s.victim)} w miejscu: <b>${esc(c.room)}</b>. Byłeś tam sam.</div><div class="hint">Twoje kłamstwo: byłeś w <b>${esc(c.fakeRoom)}</b> i widziałeś tam: ${c.fakeSeen.length ? c.fakeSeen.map(esc).join(', ') : 'nikogo'}. Kłam przekonująco.</div>`
         : `<div class="big">${esc(c.character)}</div><div style="font-size:15px;color:var(--mut)">O ${esc(s.time)} byłeś w miejscu: <b>${esc(c.room)}</b>.<br>Widziałeś tam: ${c.seen.length ? c.seen.map(esc).join(', ') : '<b>nikogo</b>'}.</div><div class="hint">Mówisz prawdę. Szukaj niespójności w cudzych alibi.</div>`;
       card = secretBox('Twoja karta', html);
     }
@@ -442,6 +443,7 @@
       if (c.length !== 4) { err = 'Kod ma 4 litery.'; return render(); }
       LS.set('pa_lastcode', c); send({ t: 'join', name: n, code: c });
     });
+    on('hlobby', () => send({ t: 'lobby' }));
     on('leave', () => { LS.del('pa_token'); LS.del('pa_code'); send({ t: 'leave' }); });
     on('copy', () => {
       const link = location.origin + '/?kod=' + state.code;
