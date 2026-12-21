@@ -66,3 +66,10 @@ input.code{text-transform:uppercase;letter-spacing:8px;text-align:center;font-si
 .rules b{color:var(--tx)}
 
 .seg.wrap{flex-wrap:wrap}.seg.wrap button{flex:1 1 30%}
+
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.gt{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;background:var(--card);border:2px solid transparent;border-radius:18px;padding:14px 12px;color:var(--tx);font:inherit;cursor:pointer;min-width:0}
+.gt:active{transform:scale(.98)}
+.gt .ic{font-size:28px}
+.gt b{font-size:15px}
+.gt span:last-child{color:var(--mut);font-size:12px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}

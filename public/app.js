@@ -79,20 +79,19 @@
   function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 
   // ---------- widoki poza pokojem ----------
+  const HUB = [
+    ['pytania', '🕵️', 'Impostor: pytania'], ['slowa', '🔤', 'Impostor: słowa'], ['wilkolak', '🐺', 'Wilkołak'],
+    ['czarne', '🕯️', 'Czarne historie'], ['detektyw', '🔍', 'Detektyw'], ['kalambury', '🎭', 'Kalambury'],
+    ['ranking', '📊', 'Ranking'],
+  ];
   function hub() {
     return `
       <h1>🎉 Party-app</h1>
       <p class="sub">Gry na imprezę. Każdy gra na swoim telefonie.</p>
-      <button class="tile" data-go="join" data-game="pytania"><b>🕵️ Impostor: pytania</b><span>${GAMES.pytania.desc}</span></button>
-      <button class="tile" data-go="join" data-game="slowa"><b>🔤 Impostor: słowa</b><span>${GAMES.slowa.desc}</span></button>
-      <button class="tile" data-go="join" data-game="wilkolak"><b>🐺 Wilkołak</b><span>${GAMES.wilkolak.desc}</span></button>
-      <h2>Narrator w kieszeni</h2>
-      <p class="sub" style="margin-bottom:4px">Aplikacja tylko pokazuje wszystkim to, co mają zobaczyć. Nic nie liczy.</p>
-      <button class="tile" data-go="join" data-game="czarne"><b>🕯️ Czarne historie</b><span>${GAMES.czarne.desc}</span></button>
-      <button class="tile" data-go="join" data-game="detektyw"><b>🔍 Detektyw</b><span>${GAMES.detektyw.desc}</span></button>
-      <button class="tile" data-go="join" data-game="kalambury"><b>🎭 Kalambury</b><span>${GAMES.kalambury.desc}</span></button>
-      <button class="tile" data-go="join" data-game="ranking"><b>📊 Ranking</b><span>${GAMES.ranking.desc}</span></button>
-      <button class="tile" data-go="rules"><b>🤝 Kontakt <span class="tag">tylko zasady</span></b><span>Zgadujecie słowo po literach i skojarzeniach. Gra bez aplikacji.</span></button>`;
+      <div class="grid2">
+        ${HUB.map(([g, ico, name]) => `<button class="gt" data-go="join" data-game="${g}"><span class="ic">${ico}</span><b>${esc(name)}</b><span>${esc(GAMES[g].desc)}</span></button>`).join('')}
+        <button class="gt" data-go="rules"><span class="ic">🤝</span><b>Kontakt</b><span>Tylko zasady. Gra bez aplikacji.</span></button>
+      </div>`;
   }
 
   function join() {
