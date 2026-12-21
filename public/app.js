@@ -14,6 +14,14 @@
     slowa: { name: 'Impostor: słowa', desc: 'Impostor ma inne słowo niż reszta. Mówicie skojarzenia i wykrywacie, kto nie pasuje.' },
     wilkolak: { name: 'Wilkołak', desc: 'Nocą wilkołaki zjadają mieszkańców, w dzień wioska szuka winnych. Telefon jest narratorem, nikt nie odpada z zabawy.' },
   };
+  Object.assign(GAMES, {
+    czarne: { name: 'Czarne historie', desc: 'Jedna osoba zna rozwiązanie zagadki, reszta zadaje jej pytania na „tak/nie”.', short: 'Czarne historie' },
+    detektyw: { name: 'Detektyw', desc: 'Każdy dostaje swoją kartę z alibi. Porównujcie je na głos, bo jeden z was jest mordercą.', short: 'Detektyw' },
+    kalambury: { name: 'Kalambury', desc: 'Telefon losuje hasło tylko dla pokazującego. Kolejka zmienia się sama.', short: 'Kalambury' },
+    ranking: { name: 'Ranking', desc: 'Jedna osoba układa ranking po cichu, reszta zgaduje wspólnie, jak go ułożyła.', short: 'Ranking' },
+  });
+  GAMES.pytania.short = 'Pytania'; GAMES.slowa.short = 'Słowa'; GAMES.wilkolak.short = 'Wilkołak';
+  const SHOW = ['czarne', 'detektyw', 'kalambury', 'ranking'];
   const ROLES = {
     wilk: ['🐺', 'Wilkołak', 'Co noc wspólnie z innymi wilkołakami wybieracie ofiarę. W dzień udajesz niewinnego.'],
     wies: ['🧑‍🌾', 'Wieśniak', 'Nie masz mocy. Obserwuj i głosuj mądrze. Nocą dotknij kogokolwiek, żeby nikt nie wiedział, że nic nie robisz.'],
@@ -50,6 +58,7 @@
         if (pendingGameOnCreate) { send({ t: 'settings', game: pendingGameOnCreate }); pendingGameOnCreate = null; }
       } else if (m.t === 'state') {
         me = m.me; state = m.room;
+        timerBase = Date.now() - ((state.s && state.s.ageMs) || 0);
         const key = state.code + ':' + state.round + (state.settings.game === 'wilkolak' ? ':' + state.phase : '');
         if (key !== lastRoundKey) { revealed = false; lastRoundKey = key; }
         err = '';
@@ -77,6 +86,12 @@
       <button class="tile" data-go="join" data-game="pytania"><b>🕵️ Impostor: pytania</b><span>${GAMES.pytania.desc}</span></button>
       <button class="tile" data-go="join" data-game="slowa"><b>🔤 Impostor: słowa</b><span>${GAMES.slowa.desc}</span></button>
       <button class="tile" data-go="join" data-game="wilkolak"><b>🐺 Wilkołak</b><span>${GAMES.wilkolak.desc}</span></button>
+      <h2>Narrator w kieszeni</h2>
+      <p class="sub" style="margin-bottom:4px">Aplikacja tylko pokazuje wszystkim to, co mają zobaczyć. Nic nie liczy.</p>
+      <button class="tile" data-go="join" data-game="czarne"><b>🕯️ Czarne historie</b><span>${GAMES.czarne.desc}</span></button>
+      <button class="tile" data-go="join" data-game="detektyw"><b>🔍 Detektyw</b><span>${GAMES.detektyw.desc}</span></button>
+      <button class="tile" data-go="join" data-game="kalambury"><b>🎭 Kalambury</b><span>${GAMES.kalambury.desc}</span></button>
+      <button class="tile" data-go="join" data-game="ranking"><b>📊 Ranking</b><span>${GAMES.ranking.desc}</span></button>
       <button class="tile" data-go="rules"><b>🤝 Kontakt <span class="tag">tylko zasady</span></b><span>Zgadujecie słowo po literach i skojarzeniach. Gra bez aplikacji.</span></button>`;
   }
 
@@ -170,12 +185,10 @@
       ${host ? `
       <div class="card">
         <div class="lbl">Gra</div>
-        <div class="seg">
-          <button data-game="pytania" class="${s.game === 'pytania' ? 'sel' : ''}">Pytania</button>
-          <button data-game="slowa" class="${s.game === 'slowa' ? 'sel' : ''}">Słowa</button>
-          <button data-game="wilkolak" class="${s.game === 'wilkolak' ? 'sel' : ''}">Wilkołak</button>
+        <div class="seg wrap">
+          ${Object.keys(GAMES).map((g) => `<button data-game="${g}" class="${s.game === g ? 'sel' : ''}">${esc(GAMES[g].short)}</button>`).join('')}
         </div>
-        <div class="lbl">Liczba ${s.game === 'wilkolak' ? 'wilkołaków' : 'impostorów'}: ${esc(impLabel)}</div>
+        ${SHOW.includes(s.game) ? `<p>${esc(GAMES[s.game].desc)}</p>` : `        <div class="lbl">Liczba ${s.game === 'wilkolak' ? 'wilkołaków' : 'impostorów'}: ${esc(impLabel)}</div>
         <div class="seg">
           ${['auto', 1, 2, 3].map((v) => `<button data-imp="${v}" class="${s.impostors === v ? 'sel' : ''}">${v === 'auto' ? 'Auto' : v}</button>`).join('')}
         </div>
@@ -190,6 +203,7 @@
           <button data-knows="1" class="${s.impostorKnows ? 'sel' : ''}">Tak</button>
           <button data-knows="0" class="${!s.impostorKnows ? 'sel' : ''}">Nie</button>
         </div>` : ''}
+ `}
         <div class="err">${esc(err)}</div>
         <button class="btn red" id="start" ${state.players.filter((p) => p.connected).length < state.minPlayers ? 'disabled' : ''}>Start</button>
         ${state.players.filter((p) => p.connected).length < state.minPlayers ? `<p>Potrzeba min. ${state.minPlayers} graczy.</p>` : ''}
@@ -323,13 +337,87 @@
       ${host ? '<button class="btn red" id="next">Następna gra</button><button class="btn ghost" id="tolobby">Wróć do lobby</button>' : '<p style="text-align:center">Czekamy na decyzję gospodarza…</p>'}`;
   }
 
+
+  // ---------- Narrator w kieszeni ----------
+  let timerBase = 0;
+  function showFooter(activeId) {
+    const can = isHost() || me === activeId;
+    return `${can ? '<button class="btn ghost" id="snext">Dalej: następna runda</button>' : ''}${isHost() ? '<button class="back" id="tolobby">Wróć do lobby</button>' : ''}`;
+  }
+  function secretBox(label, html) {
+    if (!revealed) return `<div class="secret" id="secret"><div class="lab">${esc(label)}</div><div class="hid">👆 Dotknij, żeby zobaczyć<br><small>(upewnij się, że nikt nie patrzy)</small></div></div>`;
+    return `<div class="secret" id="secret"><div class="lab">${esc(label)}</div>${html}<div class="lab" style="margin-top:6px">Dotknij, żeby ukryć</div></div>`;
+  }
+  function showPhase() {
+    const s = state.s;
+    if (!s) return header() + '<p>Czekamy…</p>';
+    if (s.kind === 'czarne') {
+      const mine = s.holderId === me;
+      return `${header()}
+        <div class="card"><div class="lbl">Zagadka</div><div class="big" style="font-size:20px;font-weight:700;line-height:1.35">${esc(s.riddle)}</div></div>
+        ${s.revealed ? `<div class="card"><div class="lbl">Rozwiązanie</div><div>${esc(s.solution)}</div></div>`
+          : mine ? secretBox('Ty znasz rozwiązanie', `<div class="big" style="font-size:18px">${esc(s.solution)}</div><div class="warn">Odpowiadaj tylko: tak, nie albo nieistotne.</div>`)
+          : `<div class="card" style="text-align:center">Rozwiązanie zna: <b>${esc(nameOf(s.holderId))}</b>.<br>Zadawajcie mu pytania na „tak/nie”.</div>`}
+        ${mine && !s.revealed ? '<button class="btn red" id="sreveal">Pokaż rozwiązanie wszystkim</button>' : ''}
+        ${showFooter(s.holderId)}`;
+    }
+    if (s.kind === 'kalambury') {
+      const mine = s.performerId === me;
+      return `${header()}
+        <div class="card" style="text-align:center"><div class="lbl">Teraz pokazuje</div><div class="big" style="font-size:26px;font-weight:800">${esc(nameOf(s.performerId))}${mine ? ' (ty)' : ''}</div><p>Kategoria: <b>${esc(s.cat)}</b></p><div id="timer" style="font-size:34px;font-weight:800;margin-top:6px">60</div></div>
+        ${s.revealed ? `<div class="card" style="text-align:center"><div class="lbl">Hasło</div><div class="big" style="font-size:26px;font-weight:800">${esc(s.word)}</div></div>`
+          : mine ? secretBox('Twoje hasło', `<div class="big">${esc(s.word)}</div><div class="warn">Pokazuj bez mówienia.</div>`) : ''}
+        ${mine && !s.revealed ? '<button class="btn red" id="sreveal">Pokaż hasło wszystkim</button>' : ''}
+        ${showFooter(s.performerId)}`;
+    }
+    if (s.kind === 'ranking') return rankingView(s);
+    if (s.kind === 'detektyw') return detectiveView(s);
+    return '';
+  }
+  function rankingView(s) {
+    const mine = s.rankerId === me;
+    const ordered = s.order ? s.order.map((i) => s.items[i]) : null;
+    let body;
+    if (s.revealed) {
+      body = `<div class="card"><div class="lbl">Ranking ${esc(nameOf(s.rankerId))}</div><ol class="order">${ordered.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div>`;
+    } else if (mine) {
+      body = `<div class="card"><div class="lbl">Ułóż po swojemu (tylko ty to widzisz)</div>
+        <ol class="order">${ordered.map((x, i) => `<li style="justify-content:space-between"><span style="flex:1">${esc(x)}</span>${s.confirmed ? '' : `<span><button class="back" data-rmove="${i}:-1">▲</button><button class="back" data-rmove="${i}:1">▼</button></span>`}</li>`).join('')}</ol></div>
+        <button class="btn ${s.confirmed ? 'ghost' : 'red'}" id="rconfirm">${s.confirmed ? '✎ Jeszcze zmieniam' : 'Zatwierdź ranking'}</button>
+        ${s.confirmed ? '<button class="btn red" id="sreveal">Pokaż ranking wszystkim</button>' : ''}`;
+    } else {
+      body = `<div class="card"><div class="lbl">Elementy do ułożenia (w losowej kolejności)</div><ul class="players">${s.items.map((x) => `<li><span class="pn">${esc(x)}</span></li>`).join('')}</ul></div>
+        <div class="card" style="text-align:center">${s.confirmed ? '✔ ' + esc(nameOf(s.rankerId)) + ' ułożył(a) ranking.' : esc(nameOf(s.rankerId)) + ' układa swój ranking…'}<br><small style="color:var(--mut)">Ustalcie razem na głos, jak według was go ułożył(a).</small></div>`;
+    }
+    return `${header()}
+      <div class="card"><div class="lbl">Czyj ranking</div><div style="font-size:22px;font-weight:800">${esc(nameOf(s.rankerId))}${mine ? ' (ty)' : ''}</div><p>${esc(s.title)}</p></div>
+      ${body}${showFooter(s.rankerId)}`;
+  }
+  function detectiveView(s) {
+    const c = s.card;
+    let card = '';
+    if (c) {
+      const html = c.role === 'morderca'
+        ? `<div class="big">🔪 Jesteś MORDERCĄ</div><div style="font-size:15px;color:var(--mut)">Jesteś ${esc(c.character)}. O ${esc(s.time)} zabiłeś ${esc(s.victim)} w miejscu: <b>${esc(c.room)}</b>. Byłeś tam sam.</div><div class="hint">Twoje kłamstwo: byłeś w <b>${esc(c.fakeRoom)}</b> i widziałeś tam: ${c.fakeSeen.map(esc).join(', ')}. Kłam przekonująco.</div>`
+        : `<div class="big">${esc(c.character)}</div><div style="font-size:15px;color:var(--mut)">O ${esc(s.time)} byłeś w miejscu: <b>${esc(c.room)}</b>.<br>Widziałeś tam: ${c.seen.length ? c.seen.map(esc).join(', ') : '<b>nikogo</b>'}.</div><div class="hint">Mówisz prawdę. Szukaj niespójności w cudzych alibi.</div>`;
+      card = secretBox('Twoja karta', html);
+    }
+    return `${header()}
+      <div class="card"><b>${esc(s.name)}</b><p>${esc(s.intro)}</p><p><b>Ofiara:</b> ${esc(s.victim)}<br><b>Miejsce zbrodni:</b> ${esc(s.murderRoom)}<br><b>Godzina:</b> ${esc(s.time)}<br><b>Inne miejsca:</b> ${s.rooms.map(esc).join(', ')}</p></div>
+      ${card}
+      <div class="card"><b>Kto jest kim</b><ul class="players">${s.cast.map((x) => `<li><span class="pn">${esc(nameOf(x.id))}${x.id === me ? ' <small>(ty)</small>' : ''}</span><span>${esc(x.character)}${s.murdererId === x.id ? '<span class="pill">MORDERCA</span>' : ''}</span></li>`).join('')}</ul></div>
+      <p style="text-align:center">Mówcie na głos, gdzie byliście i kogo widzieliście. Jedna osoba kłamie.</p>
+      ${isHost() && !s.revealed ? '<button class="btn red" id="sreveal">Ujawnij mordercę</button>' : ''}
+      ${showFooter(null)}`;
+  }
+
   // ---------- render ----------
   function render() {
     const active = document.activeElement;
     if (active && active.tagName === 'INPUT' && !state) return; // nie psuj pisania
     let html;
     if (state) {
-      html = { lobby, play, vote: votePhase, result: resultPhase, night: wNight, day: wDay, wvote: wVote, wlynch: wLynch, wend: wEnd }[state.phase]();
+      html = { lobby, play, vote: votePhase, result: resultPhase, night: wNight, day: wDay, wvote: wVote, wlynch: wLynch, wend: wEnd, show: showPhase }[state.phase]();
     } else {
       html = { hub, join, rules }[screen]();
     }
@@ -365,6 +453,16 @@
     on('tolobby', () => send({ t: 'lobby' }));
     on('ready', () => send({ t: 'ready' }));
     on('wready', () => send({ t: 'wready' }));
+    on('snext', () => send({ t: 'snext' }));
+    on('sreveal', () => send({ t: 'sreveal' }));
+    on('rconfirm', () => send({ t: 'rconfirm' }));
+    $app.querySelectorAll('[data-rmove]').forEach((b) => b.addEventListener('click', () => {
+      const [i, d] = b.dataset.rmove.split(':').map(Number);
+      const o = state.s.order.slice(); const j = i + d;
+      if (j < 0 || j >= o.length) return;
+      [o[i], o[j]] = [o[j], o[i]];
+      send({ t: 'rorder', order: o });
+    }));
     on('wforce', () => send({ t: 'wforce' }));
     on('wnext', () => send({ t: 'wnext' }));
     on('nextspeak', () => send({ t: 'nextspeak' }));
@@ -383,6 +481,12 @@
 
   // wejscie z linku ?kod=XXXX od razu na ekran dolaczania
   if (new URL(location.href).searchParams.get('kod')) screen = 'join';
+  setInterval(() => {
+    const el = document.getElementById('timer');
+    if (!el || !state || !state.s) return;
+    const left = Math.max(0, 60 - Math.floor((Date.now() - timerBase) / 1000));
+    el.textContent = left > 0 ? String(left) : '⏰ Czas!';
+  }, 500);
   render();
   connect();
 })();

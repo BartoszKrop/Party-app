@@ -11,6 +11,10 @@ const { WebSocketServer } = require('ws');
 const PORT = process.env.PORT || 3000;
 const QUESTIONS = require('./data/questions.json');
 const WORDS = require('./data/words.json');
+const RIDDLES = require('./data/riddles.json');
+const CHARADES = require('./data/kalambury.json');
+const RANKINGS = require('./data/rankings.json');
+const CASES = require('./data/detective.json');
 
 const PUBLIC = path.join(__dirname, 'public');
 const MIME = {
@@ -98,6 +102,7 @@ function createRoom(host) {
 
 function startRound(room) {
   if (room.settings.game === 'wilkolak') return startWolf(room);
+  if (isShow(room.settings.game)) return startShow(room);
   room.w = null;
   const players = connected(room);
   if (players.length < MIN_PLAYERS) return 'Potrzeba min. ' + MIN_PLAYERS + ' graczy.';
@@ -322,6 +327,95 @@ function wolfView(room, me, v) {
   return v;
 }
 
+// ---------- Narzedzia narratora (czarne, detektyw, kalambury, ranking) ----------
+const SHOW_MIN = { czarne: 3, detektyw: 4, kalambury: 2, ranking: 2 };
+const isShow = (g) => Object.prototype.hasOwnProperty.call(SHOW_MIN, g);
+function minFor(game) {
+  if (game === 'wilkolak') return WOLF_MIN;
+  if (isShow(game)) return SHOW_MIN[game];
+  return MIN_PLAYERS;
+}
+function nextIn(room, key, ids) { // rotacja po graczach, bez powtorzen z rzedu
+  const i = (room[key] === undefined ? -1 : room[key]) + 1;
+  room[key] = i % ids.length;
+  return ids[room[key]];
+}
+function startShow(room) {
+  const game = room.settings.game;
+  const players = connected(room);
+  if (players.length < SHOW_MIN[game]) return 'Potrzeba min. ' + SHOW_MIN[game] + ' graczy.';
+  const ids = players.map((p) => p.id);
+  room.used = room.used || {};
+  const fresh = (key, arr) => {
+    room.used[key] = room.used[key] || new Set();
+    let idx = arr.map((_, i) => i).filter((i) => !room.used[key].has(i));
+    if (!idx.length) { room.used[key].clear(); idx = arr.map((_, i) => i); }
+    const k = pick(idx); room.used[key].add(k); return k;
+  };
+  let s;
+  if (game === 'czarne') {
+    const item = RIDDLES[fresh('czarne', RIDDLES)];
+    s = { kind: game, riddle: item.riddle, solution: item.solution, holderId: pick(ids), revealed: false };
+  } else if (game === 'kalambury') {
+    const cat = CHARADES[fresh('kal', CHARADES)];
+    s = { kind: game, cat: cat.cat, word: pick(cat.w), performerId: nextIn(room, 'perfIdx', ids), startedAt: Date.now(), revealed: false };
+  } else if (game === 'ranking') {
+    const item = RANKINGS[fresh('rank', RANKINGS)];
+    s = { kind: game, title: item.title, items: item.items.slice(), rankerId: nextIn(room, 'rankIdx', ids),
+      order: shuffle(item.items.map((_, i) => i)), confirmed: false, revealed: false };
+  } else if (game === 'detektyw') {
+    const c = CASES[fresh('det', CASES)];
+    const n = ids.length;
+    const chars = shuffle(c.chars).slice(0, n);
+    while (chars.length < n) chars.push('Gość ' + (chars.length + 1));
+    const order = shuffle(ids);
+    const charOf = {};
+    order.forEach((id, i) => { charOf[id] = chars[i]; });
+    const murdererId = order[0];
+    const innocents = order.slice(1);
+    const roomOf = {};
+    innocents.forEach((id) => { roomOf[id] = pick(c.rooms); });
+    const alibiFriend = pick(innocents);
+    const fakeRoom = roomOf[alibiFriend];
+    const cards = {};
+    for (const id of innocents) {
+      const seen = innocents.filter((o) => o !== id && roomOf[o] === roomOf[id]).map((o) => charOf[o]);
+      cards[id] = { role: 'niewinny', character: charOf[id], room: roomOf[id], seen };
+    }
+    cards[murdererId] = { role: 'morderca', character: charOf[murdererId], room: c.murderRoom,
+      fakeRoom, fakeSeen: [charOf[alibiFriend]] };
+    s = { kind: game, name: c.name, intro: c.intro, victim: c.victim, murderRoom: c.murderRoom, time: c.time,
+      rooms: c.rooms, cast: ids.map((id) => ({ id, character: charOf[id] })), cards, murdererId, revealed: false };
+  }
+  room.round += 1;
+  room.cur = null; room.w = null;
+  room.s = s;
+  room.phase = 'show';
+  return null;
+}
+function showView(room, me, v) {
+  const s = room.s;
+  const out = { kind: s.kind, revealed: s.revealed };
+  if (s.kind === 'czarne') {
+    out.riddle = s.riddle; out.holderId = s.holderId;
+    if (me.id === s.holderId || s.revealed) out.solution = s.solution;
+  } else if (s.kind === 'kalambury') {
+    out.cat = s.cat; out.performerId = s.performerId; out.ageMs = Date.now() - s.startedAt;
+    if (me.id === s.performerId || s.revealed) out.word = s.word;
+  } else if (s.kind === 'ranking') {
+    out.title = s.title; out.items = s.items; out.rankerId = s.rankerId; out.confirmed = s.confirmed;
+    if (me.id === s.rankerId || s.revealed) out.order = s.order;
+  } else if (s.kind === 'detektyw') {
+    out.name = s.name; out.intro = s.intro; out.victim = s.victim; out.murderRoom = s.murderRoom;
+    out.time = s.time; out.rooms = s.rooms; out.cast = s.cast;
+    out.card = s.cards[me.id] || null;
+    if (s.revealed) out.murdererId = s.murdererId;
+  }
+  v.s = out;
+  v.minPlayers = minFor(room.settings.game);
+  return v;
+}
+
 // ---------- state views ----------
 function view(room, me) {
   const c = room.cur;
@@ -332,7 +426,7 @@ function view(room, me) {
     hostId: room.hostId,
     settings: room.settings,
     round: room.round,
-    minPlayers: room.settings.game === 'wilkolak' ? WOLF_MIN : MIN_PLAYERS,
+    minPlayers: minFor(room.settings.game),
     players: room.players.map((p) => ({
       id: p.id, name: p.name, connected: p.connected, score: p.score,
       ready: !!(c && room.phase === 'play' && c.ready.has(p.id)),
@@ -342,6 +436,7 @@ function view(room, me) {
     impostorsNow: room.settings.game === 'wilkolak' ? wolfCount(room) : impostorCount(room),
   };
   if (room.settings.game === 'wilkolak' && room.w && room.phase !== 'lobby') return wolfView(room, me, v);
+  if (isShow(room.settings.game) && room.s && room.phase === 'show') return showView(room, me, v);
   if (c && room.phase !== 'lobby' && c.cards[me.id]) {
     const card = { ...c.cards[me.id] };
     if (card.hint && c.speakRound !== 1) card.hint = null;
@@ -441,7 +536,7 @@ wss.on('connection', (ws) => {
       case 'settings': {
         if (!isHost || room.phase !== 'lobby') return;
         const s = room.settings;
-        if (['pytania', 'slowa', 'wilkolak'].includes(m.game)) s.game = m.game;
+        if (['pytania', 'slowa', 'wilkolak', 'czarne', 'detektyw', 'kalambury', 'ranking'].includes(m.game)) s.game = m.game;
         if (typeof m.seer === 'boolean') s.seer = m.seer;
         if (typeof m.doctor === 'boolean') s.doctor = m.doctor;
         if (m.impostors === 'auto' || [1, 2, 3].includes(m.impostors)) s.impostors = m.impostors;
@@ -462,7 +557,42 @@ wss.on('connection', (ws) => {
       }
       case 'lobby': {
         if (!isHost) return;
-        room.phase = 'lobby'; room.cur = null; room.w = null;
+        room.phase = 'lobby'; room.cur = null; room.w = null; room.s = null;
+        break;
+      }
+      case 'snext': {
+        const sh = room.s;
+        if (room.phase !== 'show' || !sh) return;
+        const active = sh.holderId || sh.performerId || sh.rankerId;
+        if (!isHost && player.id !== active) return;
+        const err = startShow(room);
+        if (err) return fail(err);
+        break;
+      }
+      case 'sreveal': {
+        const sh = room.s;
+        if (room.phase !== 'show' || !sh || sh.revealed) return;
+        const active = sh.holderId || sh.performerId || sh.rankerId;
+        if (sh.kind === 'detektyw') { if (!isHost) return; }
+        else if (player.id !== active && !isHost) return;
+        if (sh.kind === 'ranking' && !sh.confirmed) return fail('Najpierw zatwierdź ranking.');
+        sh.revealed = true;
+        break;
+      }
+      case 'rorder': {
+        const sh = room.s;
+        if (room.phase !== 'show' || !sh || sh.kind !== 'ranking' || sh.rankerId !== player.id || sh.confirmed || sh.revealed) return;
+        const o = m.order;
+        if (!Array.isArray(o) || o.length !== sh.items.length) return;
+        const ok = [...o].sort((a, b) => a - b).every((x, i) => x === i);
+        if (!ok) return;
+        sh.order = o.slice();
+        break;
+      }
+      case 'rconfirm': {
+        const sh = room.s;
+        if (room.phase !== 'show' || !sh || sh.kind !== 'ranking' || sh.rankerId !== player.id || sh.revealed) return;
+        sh.confirmed = !sh.confirmed;
         break;
       }
       case 'wact': {

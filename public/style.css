@@ -64,3 +64,5 @@ input.code{text-transform:uppercase;letter-spacing:8px;text-align:center;font-si
 .rules li{color:var(--mut);margin:5px 0;line-height:1.45}
 .rules ol,.rules ul{padding-left:20px;margin:6px 0}
 .rules b{color:var(--tx)}
+
+.seg.wrap{flex-wrap:wrap}.seg.wrap button{flex:1 1 30%}

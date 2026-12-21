@@ -138,6 +138,79 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.strictEqual(cs[0].state.w.winner, 'wies');
   assert(cs[0].state.w.roles, 'role ujawnione na koncu');
 
+  // --- narrator w kieszeni: 5 zywych graczy (Ala, Bob, Cezary, Dora/back, Fela) ---
+  const live = [cs[0], cs[1], cs[2], back, cs[4], f];
+  const host = cs[0];
+  const startGame = async (g) => {
+    host.send({ t: 'lobby' }); await wait(60);
+    host.send({ t: 'settings', game: g }); await wait(60);
+    host.send({ t: 'start' }); await wait(100);
+    assert.strictEqual(host.state.phase, 'show', g + ': faza show');
+  };
+
+  // czarne historie: rozwiazanie widzi tylko wskazana osoba
+  await startGame('czarne');
+  const holder = live.find((c) => c.state.s.solution);
+  assert(holder && live.filter((c) => c.state.s.solution).length === 1, 'tylko jedna osoba widzi rozwiazanie');
+  assert.strictEqual(holder.me, host.state.s.holderId);
+  const other = live.find((c) => c !== holder && c !== host);
+  other.send({ t: 'sreveal' }); await wait(60);
+  assert(!other.state.s.revealed, 'zwykly gracz nie odkryje');
+  holder.send({ t: 'sreveal' }); await wait(60);
+  assert(live.every((c) => c.state.s.solution), 'po ujawnieniu widza wszyscy');
+  const before = host.state.s.riddle;
+  other.send({ t: 'snext' }); await wait(60);
+  assert.strictEqual(host.state.s.riddle, before, 'zwykly gracz nie zmieni zagadki');
+  holder.send({ t: 'snext' }); await wait(80);
+  assert(!host.state.s.revealed, 'nowa zagadka po snext');
+
+  // kalambury: haslo tylko dla pokazujacego, rotacja
+  await startGame('kalambury');
+  assert.strictEqual(live.filter((c) => c.state.s.word).length, 1, 'haslo widzi tylko pokazujacy');
+  const p1 = host.state.s.performerId;
+  host.send({ t: 'snext' }); await wait(80);
+  assert.notStrictEqual(host.state.s.performerId, p1, 'rotacja pokazujacego');
+
+  // ranking: ranker uklada, zatwierdza, nikt inny nie widzi kolejnosci przed pokazaniem
+  await startGame('ranking');
+  const ranker = live.find((c) => c.me === host.state.s.rankerId);
+  assert(ranker.state.s.order, 'ranker widzi kolejnosc');
+  assert(live.filter((c) => c !== ranker).every((c) => c.state.s.order === undefined), 'inni nie widza');
+  const n = ranker.state.s.items.length;
+  ranker.send({ t: 'rorder', order: [...Array(n).keys()].reverse() }); await wait(60);
+  assert.deepStrictEqual(ranker.state.s.order, [...Array(n).keys()].reverse());
+  ranker.send({ t: 'rorder', order: [0, 0, 0, 0, 0] }); await wait(40);
+  assert.deepStrictEqual(ranker.state.s.order, [...Array(n).keys()].reverse(), 'zla permutacja odrzucona');
+  ranker.send({ t: 'sreveal' }); await wait(40);
+  assert(!ranker.state.s.revealed, 'nie mozna pokazac przed zatwierdzeniem');
+  ranker.send({ t: 'rconfirm' }); await wait(40);
+  ranker.send({ t: 'rorder', order: [0, 1, 2, 3, 4] }); await wait(40);
+  assert.deepStrictEqual(ranker.state.s.order, [...Array(n).keys()].reverse(), 'zatwierdzony nie zmienia sie');
+  ranker.send({ t: 'rconfirm' }); await wait(40);
+  ranker.send({ t: 'rorder', order: [0, 1, 2, 3, 4] }); await wait(40);
+  assert.deepStrictEqual(ranker.state.s.order, [0, 1, 2, 3, 4], 'po odblokowaniu mozna zmienic');
+  ranker.send({ t: 'rconfirm' }); ranker.send({ t: 'sreveal' }); await wait(80);
+  assert(live.every((c) => c.state.s.order), 'wszyscy widza po pokazaniu');
+
+  // detektyw: spojne alibi, morderca wykrywalny
+  await startGame('detektyw');
+  const cards = live.map((c) => c.state.s.card);
+  assert.strictEqual(cards.filter((x) => x.role === 'morderca').length, 1, 'jeden morderca');
+  assert(live.every((c) => c.state.s.murdererId === undefined), 'morderca ukryty');
+  const murd = cards.find((x) => x.role === 'morderca');
+  const murdC = murd.character;
+  const innocents = cards.filter((x) => x.role === 'niewinny');
+  assert(innocents.every((x) => x.room !== murd.room), 'niewinni nie byli na miejscu zbrodni');
+  assert(innocents.every((x) => !x.seen.includes(murdC)), 'nikt niewinny nie widzial mordercy');
+  const friend = innocents.find((x) => x.character === murd.fakeSeen[0]);
+  assert(friend && friend.room === murd.fakeRoom, 'falszywy swiadek faktycznie byl w tym pokoju');
+  assert(!friend.seen.includes(murdC), 'swiadek zaprzeczy alibi mordercy');
+  assert.strictEqual(new Set(host.state.s.cast.map((x) => x.character)).size, 6, 'unikalne postacie');
+  live[1].send({ t: 'sreveal' }); await wait(50);
+  assert(live[1].state.s.murdererId === undefined, 'nie-host nie ujawnia');
+  host.send({ t: 'sreveal' }); await wait(60);
+  assert(host.state.s.murdererId, 'host ujawnia mordercę');
+
   console.log('WSZYSTKIE TESTY OK');
   process.exit(0);
 })().catch((e) => { console.error('BLAD:', e); process.exit(1); });

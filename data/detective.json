@@ -1,0 +1,20 @@
+[
+ {
+  "name":"Zbrodnia w dworze",
+  "intro":"Lord Blackwood został znaleziony martwy w swoim dworze podczas przyjęcia. Zabójca jest jednym z gości i domowników. Każdy z was jest jednym z nich.",
+  "victim":"Lord Blackwood",
+  "murderRoom":"Biblioteka",
+  "time":"21:00",
+  "rooms":["Kuchnia","Ogród","Salon","Piwnica","Taras","Garaż"],
+  "chars":["Kamerdyner Alfred","Kucharka Maria","Ogrodnik Tom","Pokojówka Zosia","Siostrzenica Klara","Lekarz Wiktor","Szofer Henryk","Wdowa Helena","Pułkownik Robert","Gość Oskar","Kuzynka Ewa","Architekt Leon"]
+ },
+ {
+  "name":"Morderstwo na statku",
+  "intro":"Kapitan Nowak został znaleziony martwy podczas rejsu. Statek jest na pełnym morzu, więc zabójca musi być jedną z osób na pokładzie. Każdy z was jest jednym z nich.",
+  "victim":"Kapitan Nowak",
+  "murderRoom":"Kajuta kapitana",
+  "time":"23:00",
+  "rooms":["Mostek","Ładownia","Bar","Pokład","Maszynownia","Kuchnia okrętowa"],
+  "chars":["Sternik Jan","Kucharz Piotr","Mechanik Staszek","Pasażerka Irena","Pierwszy oficer Marek","Lekarka Anna","Marynarz Bogdan","Kelner Józef","Pasażer Roman","Nawigatorka Ola","Radiooperator Karol","Bosman Adam"]
+ }
+]

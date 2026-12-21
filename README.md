@@ -5,6 +5,10 @@ Mini hubik gier imprezowych, każdy gra na swoim telefonie.
 - **Impostor: pytania** – prawie wszyscy dostają to samo pytanie, impostorzy podobne. Odpowiedzi mówicie na głos.
 - **Impostor: słowa** – impostor ma inne słowo niż reszta; w 1. rundzie dostaje skojarzenie do powiedzenia.
 - **Wilkołak** – telefon jako narrator: wilkołaki, wieśniacy, widząca, lekarz; noc, dzień, głosowanie.
+- **Czarne historie** – jedna osoba zna rozwiązanie zagadki, reszta pyta na „tak/nie”.
+- **Detektyw** – każdy ma kartę z alibi, jeden jest mordercą i kłamie. Host ujawnia mordercę.
+- **Kalambury** – hasło widzi tylko pokazujący, kolejka rotuje, jest 60-sekundowy odliczacz.
+- **Ranking** – jedna osoba układa ranking po cichu (może zmieniać, zatwierdza, pokazuje), reszta zgaduje.
 - **Kontakt** – tylko zasady (strona w aplikacji).
 
 ## Uruchomienie lokalnie
@@ -20,4 +24,8 @@ Darmowy plan usypia po bezczynności, pierwsze wejście może trwać ok. pół m
 
 ## Dodawanie treści
 - `data/questions.json`: `{ "topic", "q", "fake" }`
+- `data/riddles.json`: `{ "riddle", "solution" }`
+- `data/kalambury.json`: `{ "cat", "w": [hasła] }`
+- `data/rankings.json`: `{ "title", "items": [5 rzeczy] }`
+- `data/detective.json`: motyw sprawy (pokoje, postacie)
 - `data/words.json`: `{ "cat", "crew", "imp", "hints": [3 skojarzenia] }`

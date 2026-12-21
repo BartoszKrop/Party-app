@@ -1,0 +1,10 @@
+[
+ {"cat":"Film","w":["Titanic","Shrek","Harry Potter","Króluszek Lew","Szczęki","Matrix","Gwiezdne wojny","Kevin sam w domu","Piraci z Karaibów","Zielona mila"]},
+ {"cat":"Zwierzę","w":["Żyrafa","Pingwin","Kangur","Flaming","Lew","Pająk","Wiewiórka","Ośmiornica","Słoń","Kameleon"]},
+ {"cat":"Czynność","w":["Mycie zębów","Jazda na rowerze","Gotowanie zupy","Pływanie","Gra na gitarze","Strzyżenie włosów","Sprzątanie","Prowadzenie samochodu","Pieczenie ciasta","Malowanie ściany"]},
+ {"cat":"Zawód","w":["Strażak","Fryzjer","Lekarz","Kucharz","Pilot","Listonosz","Policjant","Nauczyciel","Fotograf","Dentysta"]},
+ {"cat":"Miejsce","w":["Lotnisko","Siłownia","Kościół","Basen","Zoo","Kino","Plaża","Szpital","Biblioteka","Lodowisko"]},
+ {"cat":"Sport","w":["Narciarstwo","Boks","Siatkówka","Tenis","Wspinaczka","Surfing","Golf","Skok w dal","Judo","Snowboard"]},
+ {"cat":"Przedmiot","w":["Parasol","Odkurzacz","Lodówka","Suszarka","Latarka","Czajnik","Szczoteczka do zębów","Telefon","Okulary","Rower"]},
+ {"cat":"Postać / hasło","w":["Superman","Święty Mikołaj","Batman","Robinson Crusoe","Pirat","Czarownica","Duch","Zombie","Kowboj","Ninja"]}
+]
