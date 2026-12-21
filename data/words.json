@@ -1,0 +1,522 @@
+[
+ {
+  "cat": "Jedzenie",
+  "crew": "Pizza",
+  "imp": "Lasagne",
+  "hints": [
+   "ser",
+   "włoskie",
+   "pieczone"
+  ]
+ },
+ {
+  "cat": "Jedzenie",
+  "crew": "Pierogi",
+  "imp": "Kluski",
+  "hints": [
+   "babcia",
+   "ruskie",
+   "gotowane"
+  ]
+ },
+ {
+  "cat": "Jedzenie",
+  "crew": "Kebab",
+  "imp": "Burger",
+  "hints": [
+   "noc",
+   "sos",
+   "po imprezie"
+  ]
+ },
+ {
+  "cat": "Jedzenie",
+  "crew": "Czekolada",
+  "imp": "Karmel",
+  "hints": [
+   "słodkie",
+   "kakao",
+   "tabliczka"
+  ]
+ },
+ {
+  "cat": "Napoje",
+  "crew": "Kawa",
+  "imp": "Herbata",
+  "hints": [
+   "rano",
+   "kofeina",
+   "kubek"
+  ]
+ },
+ {
+  "cat": "Napoje",
+  "crew": "Piwo",
+  "imp": "Wino",
+  "hints": [
+   "pianka",
+   "impreza",
+   "chmiel"
+  ]
+ },
+ {
+  "cat": "Zwierzęta",
+  "crew": "Pies",
+  "imp": "Wilk",
+  "hints": [
+   "szczeka",
+   "spacer",
+   "smycz"
+  ]
+ },
+ {
+  "cat": "Zwierzęta",
+  "crew": "Kot",
+  "imp": "Ryś",
+  "hints": [
+   "mruczy",
+   "drapie",
+   "mleko"
+  ]
+ },
+ {
+  "cat": "Zwierzęta",
+  "crew": "Delfin",
+  "imp": "Rekin",
+  "hints": [
+   "morze",
+   "skacze",
+   "inteligentny"
+  ]
+ },
+ {
+  "cat": "Zwierzęta",
+  "crew": "Koń",
+  "imp": "Osioł",
+  "hints": [
+   "galop",
+   "stajnia",
+   "siodło"
+  ]
+ },
+ {
+  "cat": "Góry",
+  "crew": "Narty",
+  "imp": "Snowboard",
+  "hints": [
+   "śnieg",
+   "stok",
+   "kijki"
+  ]
+ },
+ {
+  "cat": "Góry",
+  "crew": "Schronisko",
+  "imp": "Hotel",
+  "hints": [
+   "nocleg",
+   "szlak",
+   "herbata"
+  ]
+ },
+ {
+  "cat": "Góry",
+  "crew": "Wyciąg",
+  "imp": "Kolejka linowa",
+  "hints": [
+   "kolejka",
+   "bilet",
+   "stok"
+  ]
+ },
+ {
+  "cat": "Góry",
+  "crew": "Lawina",
+  "imp": "Burza",
+  "hints": [
+   "śnieg",
+   "niebezpieczeństwo",
+   "zejście"
+  ]
+ },
+ {
+  "cat": "Miejsca",
+  "crew": "Plaża",
+  "imp": "Jezioro",
+  "hints": [
+   "piasek",
+   "ręcznik",
+   "lato"
+  ]
+ },
+ {
+  "cat": "Miejsca",
+  "crew": "Kino",
+  "imp": "Teatr",
+  "hints": [
+   "popcorn",
+   "ekran",
+   "ciemno"
+  ]
+ },
+ {
+  "cat": "Miejsca",
+  "crew": "Biblioteka",
+  "imp": "Księgarnia",
+  "hints": [
+   "cisza",
+   "książki",
+   "regał"
+  ]
+ },
+ {
+  "cat": "Miejsca",
+  "crew": "Lotnisko",
+  "imp": "Dworzec",
+  "hints": [
+   "walizka",
+   "odprawa",
+   "start"
+  ]
+ },
+ {
+  "cat": "Transport",
+  "crew": "Samolot",
+  "imp": "Helikopter",
+  "hints": [
+   "chmury",
+   "skrzydła",
+   "podróż"
+  ]
+ },
+ {
+  "cat": "Transport",
+  "crew": "Rower",
+  "imp": "Hulajnoga",
+  "hints": [
+   "pedały",
+   "kółka",
+   "trasa"
+  ]
+ },
+ {
+  "cat": "Transport",
+  "crew": "Tramwaj",
+  "imp": "Autobus",
+  "hints": [
+   "szyny",
+   "przystanek",
+   "bilet"
+  ]
+ },
+ {
+  "cat": "Technologia",
+  "crew": "Telefon",
+  "imp": "Tablet",
+  "hints": [
+   "ekran",
+   "ładowarka",
+   "dzwoni"
+  ]
+ },
+ {
+  "cat": "Technologia",
+  "crew": "Instagram",
+  "imp": "TikTok",
+  "hints": [
+   "zdjęcia",
+   "stories",
+   "lajki"
+  ]
+ },
+ {
+  "cat": "Technologia",
+  "crew": "Laptop",
+  "imp": "Komputer stacjonarny",
+  "hints": [
+   "klawiatura",
+   "praca",
+   "bateria"
+  ]
+ },
+ {
+  "cat": "Dom",
+  "crew": "Lodówka",
+  "imp": "Zamrażarka",
+  "hints": [
+   "zimno",
+   "jedzenie",
+   "światło"
+  ]
+ },
+ {
+  "cat": "Dom",
+  "crew": "Kanapa",
+  "imp": "Fotel",
+  "hints": [
+   "wygodna",
+   "film",
+   "leżenie"
+  ]
+ },
+ {
+  "cat": "Dom",
+  "crew": "Prysznic",
+  "imp": "Wanna",
+  "hints": [
+   "woda",
+   "rano",
+   "para"
+  ]
+ },
+ {
+  "cat": "Szkoła",
+  "crew": "Egzamin",
+  "imp": "Kolokwium",
+  "hints": [
+   "stres",
+   "ocena",
+   "nauka"
+  ]
+ },
+ {
+  "cat": "Szkoła",
+  "crew": "Wykład",
+  "imp": "Ćwiczenia",
+  "hints": [
+   "notatki",
+   "sala",
+   "prowadzący"
+  ]
+ },
+ {
+  "cat": "Sport",
+  "crew": "Piłka nożna",
+  "imp": "Futsal",
+  "hints": [
+   "bramka",
+   "kibice",
+   "mecz"
+  ]
+ },
+ {
+  "cat": "Sport",
+  "crew": "Tenis",
+  "imp": "Squash",
+  "hints": [
+   "rakieta",
+   "siatka",
+   "kort"
+  ]
+ },
+ {
+  "cat": "Sport",
+  "crew": "Siłownia",
+  "imp": "Basen",
+  "hints": [
+   "ciężary",
+   "karnet",
+   "pot"
+  ]
+ },
+ {
+  "cat": "Muzyka",
+  "crew": "Gitara",
+  "imp": "Ukulele",
+  "hints": [
+   "struny",
+   "akord",
+   "koncert"
+  ]
+ },
+ {
+  "cat": "Muzyka",
+  "crew": "Koncert",
+  "imp": "Festiwal",
+  "hints": [
+   "scena",
+   "tłum",
+   "bilet"
+  ]
+ },
+ {
+  "cat": "Muzyka",
+  "crew": "Rap",
+  "imp": "Pop",
+  "hints": [
+   "rym",
+   "bit",
+   "mikrofon"
+  ]
+ },
+ {
+  "cat": "Ubrania",
+  "crew": "Kurtka",
+  "imp": "Płaszcz",
+  "hints": [
+   "zimno",
+   "zamek",
+   "kaptur"
+  ]
+ },
+ {
+  "cat": "Ubrania",
+  "crew": "Trampki",
+  "imp": "Buty sportowe",
+  "hints": [
+   "sznurówki",
+   "podeszwa",
+   "wygoda"
+  ]
+ },
+ {
+  "cat": "Ubrania",
+  "crew": "Czapka",
+  "imp": "Kapelusz",
+  "hints": [
+   "głowa",
+   "zimno",
+   "daszek"
+  ]
+ },
+ {
+  "cat": "Pory roku",
+  "crew": "Zima",
+  "imp": "Jesień",
+  "hints": [
+   "śnieg",
+   "mróz",
+   "święta"
+  ]
+ },
+ {
+  "cat": "Pory roku",
+  "crew": "Lato",
+  "imp": "Wiosna",
+  "hints": [
+   "upał",
+   "wakacje",
+   "słońce"
+  ]
+ },
+ {
+  "cat": "Święta",
+  "crew": "Choinka",
+  "imp": "Mikołaj",
+  "hints": [
+   "światełka",
+   "bombki",
+   "grudzień"
+  ]
+ },
+ {
+  "cat": "Święta",
+  "crew": "Sylwester",
+  "imp": "Walentynki",
+  "hints": [
+   "fajerwerki",
+   "północ",
+   "szampan"
+  ]
+ },
+ {
+  "cat": "Praca",
+  "crew": "Szef",
+  "imp": "Kierownik",
+  "hints": [
+   "biuro",
+   "decyzje",
+   "spotkanie"
+  ]
+ },
+ {
+  "cat": "Praca",
+  "crew": "Wypłata",
+  "imp": "Premia",
+  "hints": [
+   "przelew",
+   "koniec miesiąca",
+   "pieniądze"
+  ]
+ },
+ {
+  "cat": "Filmy",
+  "crew": "Horror",
+  "imp": "Thriller",
+  "hints": [
+   "strach",
+   "krzyk",
+   "noc"
+  ]
+ },
+ {
+  "cat": "Filmy",
+  "crew": "Komedia",
+  "imp": "Dramat",
+  "hints": [
+   "śmiech",
+   "żart",
+   "wieczór"
+  ]
+ },
+ {
+  "cat": "Natura",
+  "crew": "Las",
+  "imp": "Park",
+  "hints": [
+   "drzewa",
+   "grzyby",
+   "spacer"
+  ]
+ },
+ {
+  "cat": "Natura",
+  "crew": "Rzeka",
+  "imp": "Strumień",
+  "hints": [
+   "woda",
+   "most",
+   "nurt"
+  ]
+ },
+ {
+  "cat": "Natura",
+  "crew": "Słońce",
+  "imp": "Księżyc",
+  "hints": [
+   "światło",
+   "ciepło",
+   "niebo"
+  ]
+ },
+ {
+  "cat": "Podróże",
+  "crew": "Namiot",
+  "imp": "Kamper",
+  "hints": [
+   "śpiwór",
+   "biwak",
+   "zamek"
+  ]
+ },
+ {
+  "cat": "Podróże",
+  "crew": "Paszport",
+  "imp": "Dowód osobisty",
+  "hints": [
+   "granica",
+   "zdjęcie",
+   "pieczątka"
+  ]
+ },
+ {
+  "cat": "Podróże",
+  "crew": "Hostel",
+  "imp": "Hotel",
+  "hints": [
+   "piętrowe łóżka",
+   "tanio",
+   "podróżnicy"
+  ]
+ }
+]
