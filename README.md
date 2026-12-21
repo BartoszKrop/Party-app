@@ -4,6 +4,7 @@ Mini hubik gier imprezowych, każdy gra na swoim telefonie.
 
 - **Impostor: pytania** – prawie wszyscy dostają to samo pytanie, impostorzy podobne. Odpowiedzi mówicie na głos.
 - **Impostor: słowa** – impostor ma inne słowo niż reszta; w 1. rundzie dostaje skojarzenie do powiedzenia.
+- **Wilkołak** – telefon jako narrator: wilkołaki, wieśniacy, widząca, lekarz; noc, dzień, głosowanie.
 - **Kontakt** – tylko zasady (strona w aplikacji).
 
 ## Uruchomienie lokalnie

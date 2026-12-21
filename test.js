@@ -103,6 +103,41 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.strictEqual(cs[0].state.phase, 'result');
   assert.strictEqual(cs[0].state.result.ejected, null, 'remis');
 
+  // --- wilkolak: 6 graczy (Ala..Edek + Fela) ---
+  cs[0].send({ t: 'lobby' }); await wait(50);
+  const f = client(port); await f.open; f.send({ t: 'join', code, name: 'Fela' });
+  await wait(80);
+  cs[0].send({ t: 'settings', game: 'wilkolak', impostors: 1, seer: true, doctor: true }); await wait(50);
+  const all = [cs[0], cs[1], cs[2], back, cs[4], f];
+  all.forEach((c) => { if (!c.state) c.state = {}; });
+  // rejoin 'back' zmienil polaczenie Dory: cs[3] jest martwe, uzywamy 'back'
+  cs[0].send({ t: 'start' }); await wait(120);
+  assert.strictEqual(cs[0].state.phase, 'night', 'noc po starcie');
+  const role = (c) => c.state.w.role;
+  const by = (r) => all.filter((c) => role(c) === r);
+  assert.strictEqual(by('wilk').length, 1); assert.strictEqual(by('widzaca').length, 1);
+  assert.strictEqual(by('lekarz').length, 1); assert.strictEqual(by('wies').length, 3);
+  assert(all.every((c) => c.state.w.roles === undefined), 'role ukryte dla zywych');
+  const wolf = by('wilk')[0], seer = by('widzaca')[0], doc = by('lekarz')[0];
+  const vill = by('wies');
+  // noc 1: wilk je wies[0], lekarz chroni wies[0] -> nikt nie ginie
+  wolf.send({ t: 'wact', target: vill[0].me });
+  seer.send({ t: 'wact', target: wolf.me });
+  doc.send({ t: 'wact', target: vill[0].me });
+  vill.forEach((v) => v.send({ t: 'wact', target: seer.me }));
+  await wait(120);
+  assert.strictEqual(cs[0].state.phase, 'day');
+  assert.strictEqual(cs[0].state.w.deaths.length, 0, 'lekarz uratowal');
+  assert.deepStrictEqual(seer.state.w.seer, { target: wolf.me, wolf: true }, 'widzaca widzi wilka');
+  assert.strictEqual(wolf.state.w.seer, null, 'tylko widzaca widzi wynik');
+  // dzien -> glosowanie na wilka
+  all.slice(0, 4).forEach((c) => c.send({ t: 'wready' })); await wait(120);
+  assert.strictEqual(cs[0].state.phase, 'wvote');
+  all.forEach((c) => c.send({ t: 'wvote', target: c === wolf ? vill[0].me : wolf.me })); await wait(150);
+  assert.strictEqual(cs[0].state.phase, 'wend', 'wioska wygrywa po powieszeniu wilka');
+  assert.strictEqual(cs[0].state.w.winner, 'wies');
+  assert(cs[0].state.w.roles, 'role ujawnione na koncu');
+
   console.log('WSZYSTKIE TESTY OK');
   process.exit(0);
 })().catch((e) => { console.error('BLAD:', e); process.exit(1); });

@@ -84,7 +84,7 @@ function createRoom(host) {
     code,
     hostId: host.id,
     phase: 'lobby', // lobby | play | vote | result
-    settings: { game: 'pytania', impostors: 'auto', impostorKnows: true },
+    settings: { game: 'pytania', impostors: 'auto', impostorKnows: true, seer: true, doctor: true },
     players: [host],
     round: 0,
     usedQ: new Set(),
@@ -97,6 +97,8 @@ function createRoom(host) {
 }
 
 function startRound(room) {
+  if (room.settings.game === 'wilkolak') return startWolf(room);
+  room.w = null;
   const players = connected(room);
   if (players.length < MIN_PLAYERS) return 'Potrzeba min. ' + MIN_PLAYERS + ' graczy.';
   const game = room.settings.game;
@@ -177,6 +179,149 @@ function finishVote(room) {
   room.phase = 'result';
 }
 
+// ---------- Wilkolak ----------
+const WOLF_MIN = 5;
+function wolfCount(room) {
+  const n = connected(room).length;
+  let auto = n <= 5 ? 1 : n <= 8 ? 2 : n <= 11 ? 3 : 4;
+  const want = room.settings.impostors === 'auto' ? auto : room.settings.impostors;
+  return Math.max(1, Math.min(want, Math.floor((n - 1) / 2)));
+}
+function startWolf(room) {
+  const players = connected(room);
+  const n = players.length;
+  if (n < WOLF_MIN) return 'Wilkołak wymaga min. ' + WOLF_MIN + ' graczy.';
+  const ids = shuffle(players.map((p) => p.id));
+  const roles = {};
+  let k = 0;
+  const nW = wolfCount(room);
+  for (let i = 0; i < nW; i++) roles[ids[k++]] = 'wilk';
+  if (room.settings.seer) roles[ids[k++]] = 'widzaca';
+  if (room.settings.doctor && n >= 6) roles[ids[k++]] = 'lekarz';
+  while (k < ids.length) roles[ids[k++]] = 'wies';
+  room.round += 1;
+  room.cur = null;
+  room.w = {
+    roles, alive: new Set(ids), night: 1, acts: {}, seerResult: null,
+    deaths: [], ready: new Set(), votes: {}, lynch: null, winner: null,
+  };
+  room.phase = 'night';
+  return null;
+}
+const wAlive = (room) => room.players.filter((p) => room.w.alive.has(p.id));
+const wAliveConn = (room) => wAlive(room).filter((p) => p.connected);
+function wolfWinner(room) {
+  const w = room.w;
+  let wolves = 0, rest = 0;
+  for (const id of w.alive) { if (w.roles[id] === 'wilk') wolves++; else rest++; }
+  if (wolves === 0) return 'wies';
+  if (wolves >= rest) return 'wilk';
+  return null;
+}
+function wolfFinish(room) {
+  const w = room.w;
+  w.winner = wolfWinner(room);
+  if (w.winner) {
+    for (const p of room.players) {
+      const isW = w.roles[p.id] === 'wilk';
+      if ((w.winner === 'wilk') === isW) p.score += 1;
+    }
+    room.phase = 'wend';
+  }
+  return !!w.winner;
+}
+function resolveNight(room) {
+  const w = room.w;
+  const tally = {};
+  for (const [id, t] of Object.entries(w.acts)) {
+    if (w.roles[id] === 'wilk' && w.alive.has(id)) tally[t] = (tally[t] || 0) + 1;
+  }
+  let victim = null;
+  const max = Math.max(0, ...Object.values(tally));
+  const top = Object.keys(tally).filter((k) => tally[k] === max);
+  if (top.length) victim = pick(top);
+  let protectedId = null, seerId = null;
+  for (const id of w.alive) {
+    if (w.roles[id] === 'lekarz') protectedId = w.acts[id] || null;
+    if (w.roles[id] === 'widzaca') seerId = id;
+  }
+  w.seerResult = null;
+  if (seerId && w.acts[seerId]) {
+    const t = w.acts[seerId];
+    w.seerResult = { target: t, wolf: w.roles[t] === 'wilk' };
+  }
+  w.deaths = [];
+  if (victim && victim !== protectedId) {
+    w.alive.delete(victim);
+    w.deaths.push({ id: victim, role: w.roles[victim] });
+  }
+  w.ready.clear(); w.votes = {};
+  room.phase = 'day';
+  wolfFinish(room);
+}
+function resolveLynch(room) {
+  const w = room.w;
+  const tally = {};
+  for (const t of Object.values(w.votes)) tally[t] = (tally[t] || 0) + 1;
+  const max = Math.max(0, ...Object.values(tally));
+  const top = Object.keys(tally).filter((k) => tally[k] === max);
+  let ejected = null;
+  if (top.length === 1) {
+    ejected = top[0];
+    w.alive.delete(ejected);
+  }
+  w.lynch = { ejected, role: ejected ? w.roles[ejected] : null, tally };
+  room.phase = 'wlynch';
+  wolfFinish(room);
+  // jesli gra sie skonczyla, wolfFinish ustawil 'wend'; lynch zostaje do pokazania
+}
+function wolfProgress(room) {
+  const w = room.w;
+  if (!w) return;
+  const alive = wAliveConn(room);
+  if (!alive.length) return;
+  if (room.phase === 'night') {
+    if (alive.every((p) => w.acts[p.id])) resolveNight(room);
+  } else if (room.phase === 'day') {
+    if (w.ready.size > alive.length / 2) { room.phase = 'wvote'; w.votes = {}; }
+  } else if (room.phase === 'wvote') {
+    if (alive.every((p) => w.votes[p.id])) resolveLynch(room);
+  }
+}
+function wolfView(room, me, v) {
+  const w = room.w;
+  const myRole = w.roles[me.id];
+  const dead = !w.alive.has(me.id);
+  const showAll = dead || room.phase === 'wend';
+  v.w = {
+    role: myRole,
+    dead,
+    night: w.night,
+    alive: [...w.alive],
+    acted: !!w.acts[me.id],
+    myTarget: w.acts[me.id] || null,
+    nWolves: Object.values(w.roles).filter((r) => r === 'wilk').length,
+    deaths: w.deaths,
+    lynch: w.lynch,
+    winner: w.winner,
+    roles: showAll ? w.roles : undefined,
+    mates: myRole === 'wilk' ? Object.keys(w.roles).filter((id) => w.roles[id] === 'wilk') : undefined,
+    matePicks: myRole === 'wilk' && room.phase === 'night'
+      ? Object.fromEntries(Object.entries(w.acts).filter(([id]) => w.roles[id] === 'wilk')) : undefined,
+    seer: myRole === 'widzaca' && w.seerResult && (room.phase === 'day' || room.phase === 'wvote' || room.phase === 'wlynch') ? w.seerResult : null,
+    myVote: w.votes[me.id] || null,
+  };
+  v.players.forEach((p) => {
+    p.alive = w.alive.has(p.id);
+    p.done = room.phase === 'night' ? !!w.acts[p.id] : undefined;
+    p.ready = room.phase === 'day' ? w.ready.has(p.id) : false;
+    p.voted = room.phase === 'wvote' ? !!w.votes[p.id] : false;
+    p.imp = undefined;
+  });
+  v.minPlayers = WOLF_MIN;
+  return v;
+}
+
 // ---------- state views ----------
 function view(room, me) {
   const c = room.cur;
@@ -187,15 +332,16 @@ function view(room, me) {
     hostId: room.hostId,
     settings: room.settings,
     round: room.round,
-    minPlayers: MIN_PLAYERS,
+    minPlayers: room.settings.game === 'wilkolak' ? WOLF_MIN : MIN_PLAYERS,
     players: room.players.map((p) => ({
       id: p.id, name: p.name, connected: p.connected, score: p.score,
       ready: !!(c && room.phase === 'play' && c.ready.has(p.id)),
       voted: !!(c && room.phase === 'vote' && c.votes[p.id]),
       imp: showRoles && c ? c.impIds.includes(p.id) : undefined,
     })),
-    impostorsNow: impostorCount(room),
+    impostorsNow: room.settings.game === 'wilkolak' ? wolfCount(room) : impostorCount(room),
   };
+  if (room.settings.game === 'wilkolak' && room.w && room.phase !== 'lobby') return wolfView(room, me, v);
   if (c && room.phase !== 'lobby' && c.cards[me.id]) {
     const card = { ...c.cards[me.id] };
     if (card.hint && c.speakRound !== 1) card.hint = null;
@@ -295,7 +441,9 @@ wss.on('connection', (ws) => {
       case 'settings': {
         if (!isHost || room.phase !== 'lobby') return;
         const s = room.settings;
-        if (m.game === 'pytania' || m.game === 'slowa') s.game = m.game;
+        if (['pytania', 'slowa', 'wilkolak'].includes(m.game)) s.game = m.game;
+        if (typeof m.seer === 'boolean') s.seer = m.seer;
+        if (typeof m.doctor === 'boolean') s.doctor = m.doctor;
         if (m.impostors === 'auto' || [1, 2, 3].includes(m.impostors)) s.impostors = m.impostors;
         if (typeof m.impostorKnows === 'boolean') s.impostorKnows = m.impostorKnows;
         break;
@@ -307,14 +455,51 @@ wss.on('connection', (ws) => {
         break;
       }
       case 'next': {
-        if (!isHost || room.phase !== 'result') return;
+        if (!isHost || (room.phase !== 'result' && room.phase !== 'wend')) return;
         const err = startRound(room);
         if (err) return fail(err);
         break;
       }
       case 'lobby': {
         if (!isHost) return;
-        room.phase = 'lobby'; room.cur = null;
+        room.phase = 'lobby'; room.cur = null; room.w = null;
+        break;
+      }
+      case 'wact': {
+        const w = room.w;
+        if (room.phase !== 'night' || !w || !w.alive.has(player.id)) return;
+        if (!w.alive.has(m.target)) return;
+        if (w.roles[player.id] === 'wilk' && w.roles[m.target] === 'wilk') return fail('Wilkołaki nie jedzą swoich.');
+        w.acts[player.id] = m.target;
+        wolfProgress(room);
+        break;
+      }
+      case 'wready': {
+        const w = room.w;
+        if (room.phase !== 'day' || !w || !w.alive.has(player.id)) return;
+        if (w.ready.has(player.id)) w.ready.delete(player.id); else w.ready.add(player.id);
+        wolfProgress(room);
+        break;
+      }
+      case 'wforce': {
+        const w = room.w;
+        if (!isHost || room.phase !== 'day' || !w) return;
+        room.phase = 'wvote'; w.votes = {};
+        break;
+      }
+      case 'wvote': {
+        const w = room.w;
+        if (room.phase !== 'wvote' || !w || !w.alive.has(player.id)) return;
+        if (m.target === player.id || !w.alive.has(m.target)) return;
+        w.votes[player.id] = m.target;
+        wolfProgress(room);
+        break;
+      }
+      case 'wnext': { // po pokazaniu wyniku glosowania -> noc
+        const w = room.w;
+        if (!isHost || room.phase !== 'wlynch' || !w) return;
+        w.night += 1; w.acts = {}; w.seerResult = null; w.deaths = [];
+        room.phase = 'night';
         break;
       }
       case 'ready': {
@@ -377,6 +562,7 @@ wss.on('connection', (ws) => {
     }
     // po rozlaczeniu moze to byc ostatni brakujacy glos / gotowosc
     if (r.cur && (r.phase === 'play' || r.phase === 'vote')) maybeAdvance(r);
+    if (r.w) wolfProgress(r);
     broadcast(r);
   });
 });

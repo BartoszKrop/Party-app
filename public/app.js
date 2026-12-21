@@ -12,6 +12,13 @@
   const GAMES = {
     pytania: { name: 'Impostor: pytania', desc: 'Prawie wszyscy dostają to samo pytanie, impostorzy podobne. Odpowiadacie na głos i szukacie, kto kręci.' },
     slowa: { name: 'Impostor: słowa', desc: 'Impostor ma inne słowo niż reszta. Mówicie skojarzenia i wykrywacie, kto nie pasuje.' },
+    wilkolak: { name: 'Wilkołak', desc: 'Nocą wilkołaki zjadają mieszkańców, w dzień wioska szuka winnych. Telefon jest narratorem, nikt nie odpada z zabawy.' },
+  };
+  const ROLES = {
+    wilk: ['🐺', 'Wilkołak', 'Co noc wspólnie z innymi wilkołakami wybieracie ofiarę. W dzień udajesz niewinnego.'],
+    wies: ['🧑‍🌾', 'Wieśniak', 'Nie masz mocy. Obserwuj i głosuj mądrze. Nocą dotknij kogokolwiek, żeby nikt nie wiedział, że nic nie robisz.'],
+    widzaca: ['🔮', 'Widząca', 'Co noc sprawdzasz jedną osobę: dowiesz się rano, czy jest wilkołakiem.'],
+    lekarz: ['🩺', 'Lekarz', 'Co noc chronisz jedną osobę (także siebie) przed zjedzeniem.'],
   };
 
   let ws = null;
@@ -43,7 +50,7 @@
         if (pendingGameOnCreate) { send({ t: 'settings', game: pendingGameOnCreate }); pendingGameOnCreate = null; }
       } else if (m.t === 'state') {
         me = m.me; state = m.room;
-        const key = state.code + ':' + state.round;
+        const key = state.code + ':' + state.round + (state.settings.game === 'wilkolak' ? ':' + state.phase : '');
         if (key !== lastRoundKey) { revealed = false; lastRoundKey = key; }
         err = '';
         render();
@@ -69,6 +76,7 @@
       <p class="sub">Gry na imprezę. Każdy gra na swoim telefonie.</p>
       <button class="tile" data-go="join" data-game="pytania"><b>🕵️ Impostor: pytania</b><span>${GAMES.pytania.desc}</span></button>
       <button class="tile" data-go="join" data-game="slowa"><b>🔤 Impostor: słowa</b><span>${GAMES.slowa.desc}</span></button>
+      <button class="tile" data-go="join" data-game="wilkolak"><b>🐺 Wilkołak</b><span>${GAMES.wilkolak.desc}</span></button>
       <button class="tile" data-go="rules"><b>🤝 Kontakt <span class="tag">tylko zasady</span></b><span>Zgadujecie słowo po literach i skojarzeniach. Gra bez aplikacji.</span></button>`;
   }
 
@@ -165,11 +173,17 @@
         <div class="seg">
           <button data-game="pytania" class="${s.game === 'pytania' ? 'sel' : ''}">Pytania</button>
           <button data-game="slowa" class="${s.game === 'slowa' ? 'sel' : ''}">Słowa</button>
+          <button data-game="wilkolak" class="${s.game === 'wilkolak' ? 'sel' : ''}">Wilkołak</button>
         </div>
-        <div class="lbl">Liczba impostorów: ${esc(impLabel)}</div>
+        <div class="lbl">Liczba ${s.game === 'wilkolak' ? 'wilkołaków' : 'impostorów'}: ${esc(impLabel)}</div>
         <div class="seg">
           ${['auto', 1, 2, 3].map((v) => `<button data-imp="${v}" class="${s.impostors === v ? 'sel' : ''}">${v === 'auto' ? 'Auto' : v}</button>`).join('')}
         </div>
+        ${s.game === 'wilkolak' ? `
+        <div class="lbl">Widząca</div>
+        <div class="seg"><button data-seer="1" class="${s.seer ? 'sel' : ''}">Tak</button><button data-seer="0" class="${!s.seer ? 'sel' : ''}">Nie</button></div>
+        <div class="lbl">Lekarz (od 6 graczy)</div>
+        <div class="seg"><button data-doc="1" class="${s.doctor ? 'sel' : ''}">Tak</button><button data-doc="0" class="${!s.doctor ? 'sel' : ''}">Nie</button></div>` : ''}
         ${s.game === 'pytania' ? `
         <div class="lbl">Czy impostor wie, że jest impostorem?</div>
         <div class="seg">
@@ -250,13 +264,72 @@
       ${host ? `<button class="btn red" id="next">Następna runda</button><button class="btn ghost" id="tolobby">Wróć do lobby</button>` : '<p style="text-align:center">Czekamy na decyzję gospodarza…</p>'}`;
   }
 
+
+  // ---------- Wilkołak ----------
+  const wn = (id) => nameOf(id);
+  function roleLine(id) { const r = state.w.roles && state.w.roles[id]; return r ? ' ' + ROLES[r][0] + ' ' + ROLES[r][1] : ''; }
+  function wSecret() {
+    const w = state.w; const R = ROLES[w.role];
+    if (!revealed) return `<div class="secret" id="secret"><div class="lab">Twoja rola</div><div class="hid">👆 Dotknij, żeby zobaczyć<br><small>(upewnij się, że nikt nie patrzy)</small></div></div>`;
+    let extra = '';
+    if (w.mates && w.mates.length > 1) extra += `<div class="hint">Twoja wataha: ${w.mates.filter((i) => i !== me).map((i) => esc(wn(i))).join(', ')}</div>`;
+    if (w.matePicks && Object.keys(w.matePicks).length) extra += `<div class="hint">Wybory wilków: ${Object.entries(w.matePicks).map(([i, t]) => esc(wn(i)) + ' → ' + esc(wn(t))).join(', ')}</div>`;
+    if (w.seer) extra += `<div class="hint">🔮 Sprawdziłeś ${esc(wn(w.seer.target))}: ${w.seer.wolf ? '<b>TO WILKOŁAK</b>' : 'nie jest wilkołakiem'}</div>`;
+    return `<div class="secret" id="secret"><div class="lab">Twoja rola</div><div class="big">${R[0]} ${R[1]}</div><div style="color:var(--mut);font-size:14px">${R[2]}</div>${extra}<div class="lab" style="margin-top:6px">Dotknij, żeby ukryć</div></div>`;
+  }
+  function wSpectator() {
+    const w = state.w;
+    return `<div class="card"><b>👻 Nie żyjesz. Obserwujesz.</b><p>Widzisz wszystkie role, ale nie możesz nic zdradzić.</p>
+      <ul class="players">${state.players.map((p) => `<li><span class="dot ${p.alive ? '' : 'off'}"></span><span class="pn" style="${p.alive ? '' : 'text-decoration:line-through;opacity:.6'}">${esc(p.name)}</span><span>${roleLine(p.id)}</span></li>`).join('')}</ul></div>`;
+  }
+  function wNight() {
+    const w = state.w; const doneN = state.players.filter((p) => p.done).length; const aliveN = state.players.filter((p) => p.alive && p.connected).length;
+    if (w.dead) return `${header()}<h2>🌙 Noc ${w.night}</h2>${wSpectator()}`;
+    const targets = state.players.filter((p) => p.alive && !(w.role === 'wilk' && w.mates.includes(p.id)));
+    return `${header()}<h2>🌙 Noc ${w.night}</h2><p>Wszyscy wybierają po cichu. Nie pokazuj ekranu.</p>${wSecret()}
+      ${w.acted ? `<div class="card" style="text-align:center">✔ Wybrałeś: <b>${esc(wn(w.myTarget))}</b>. Czekamy na resztę (${doneN}/${aliveN}).<br><small style="color:var(--mut)">Możesz zmienić wybór, dopóki wszyscy nie skończą.</small></div>` : '<div class="lbl">Wybierz osobę (każdy musi coś wybrać)</div>'}
+      ${targets.map((p) => `<button class="vote ${w.myTarget === p.id ? 'sel' : ''}" data-wact="${esc(p.id)}">${esc(p.name)}${p.id === me ? ' (ty)' : ''}</button>`).join('')}`;
+  }
+  function wDay() {
+    const w = state.w; const host = isHost();
+    const readyN = state.players.filter((p) => p.ready).length; const aliveN = state.players.filter((p) => p.alive && p.connected).length;
+    const mine = state.players.find((p) => p.id === me);
+    const dead = w.deaths.length ? w.deaths.map((d) => `💀 <b>${esc(wn(d.id))}</b> (${ROLES[d.role][0]} ${ROLES[d.role][1]})`).join('<br>') : 'Nikt nie zginął tej nocy.';
+    return `${header()}<h2>☀️ Dzień ${w.night}</h2>
+      <div class="card" style="text-align:center">${dead}</div>
+      ${w.dead ? wSpectator() : wSecret()}
+      <div class="card"><b>Żywi</b>${playersList({ ready: true })}</div>
+      ${w.dead ? '' : `<button class="btn red" id="wready">${mine && mine.ready ? '✔ Gotowy do głosowania (cofnij)' : 'Gotowy do głosowania'}</button>`}
+      <p style="text-align:center">Gotowych: ${readyN}/${aliveN}. Dyskutujcie na głos. Głosowanie rusza po zgodzie większości.</p>
+      ${host ? '<button class="btn ghost" id="wforce">Głosujemy teraz</button>' : ''}`;
+  }
+  function wVote() {
+    const w = state.w;
+    return `${header()}<h2>🗳️ Kogo wieszamy?</h2><p>Wilkołaków w grze: <b>${w.nWolves}</b>. Remis = nikt nie ginie.</p>
+      ${w.dead ? wSpectator() : state.players.filter((p) => p.alive && p.id !== me).map((p) => `<button class="vote ${w.myVote === p.id ? 'sel' : ''}" data-wvote="${esc(p.id)}">${esc(p.name)}${p.voted ? '<span class="v">✔</span>' : ''}</button>`).join('')}
+      <p style="text-align:center">Zagłosowało: ${state.players.filter((p) => p.voted).length}/${state.players.filter((p) => p.alive && p.connected).length}</p>`;
+  }
+  function wLynch() {
+    const w = state.w; const l = w.lynch; const host = isHost();
+    const body = l.ejected ? `<div class="res"><div class="em">⚖️</div><h2>${esc(wn(l.ejected))} zostaje powieszony</h2><p>Był: ${ROLES[l.role][0]} ${ROLES[l.role][1]}</p></div>` : `<div class="res"><div class="em">🤷</div><h2>Remis, nikt nie ginie</h2></div>`;
+    return `${header()}${body}${host ? '<button class="btn red" id="wnext">Dalej: nadchodzi noc</button>' : '<p style="text-align:center">Czekamy na gospodarza…</p>'}`;
+  }
+  function wEnd() {
+    const w = state.w; const host = isHost();
+    const won = w.winner === 'wilk';
+    return `${header()}<div class="res"><div class="em">${won ? '🐺' : '🏡'}</div><h2>${won ? 'Wilkołaki wygrywają!' : 'Wioska wygrywa!'}</h2></div>
+      ${w.lynch && w.lynch.ejected && w.deaths.length === 0 ? '' : ''}
+      <div class="card"><b>Role</b><ul class="players">${state.players.map((p) => `<li><span class="dot ${p.alive ? '' : 'off'}"></span><span class="pn">${esc(p.name)}${p.id === me ? ' <small>(ty)</small>' : ''}</span><span>${roleLine(p.id)}</span>${p.score ? `<span class="sc">${p.score} pkt</span>` : ''}</li>`).join('')}</ul></div>
+      ${host ? '<button class="btn red" id="next">Następna gra</button><button class="btn ghost" id="tolobby">Wróć do lobby</button>' : '<p style="text-align:center">Czekamy na decyzję gospodarza…</p>'}`;
+  }
+
   // ---------- render ----------
   function render() {
     const active = document.activeElement;
     if (active && active.tagName === 'INPUT' && !state) return; // nie psuj pisania
     let html;
     if (state) {
-      html = { lobby, play, vote: votePhase, result: resultPhase }[state.phase]();
+      html = { lobby, play, vote: votePhase, result: resultPhase, night: wNight, day: wDay, wvote: wVote, wlynch: wLynch, wend: wEnd }[state.phase]();
     } else {
       html = { hub, join, rules }[screen]();
     }
@@ -291,12 +364,19 @@
     on('next', () => send({ t: 'next' }));
     on('tolobby', () => send({ t: 'lobby' }));
     on('ready', () => send({ t: 'ready' }));
+    on('wready', () => send({ t: 'wready' }));
+    on('wforce', () => send({ t: 'wforce' }));
+    on('wnext', () => send({ t: 'wnext' }));
     on('nextspeak', () => send({ t: 'nextspeak' }));
     on('forcevote', () => send({ t: 'forcevote' }));
     on('secret', () => { revealed = !revealed; render(); });
     $app.querySelectorAll('[data-game]').forEach((b) => { if (state) b.addEventListener('click', () => send({ t: 'settings', game: b.dataset.game })); });
     $app.querySelectorAll('[data-imp]').forEach((b) => b.addEventListener('click', () => send({ t: 'settings', impostors: b.dataset.imp === 'auto' ? 'auto' : Number(b.dataset.imp) })));
     $app.querySelectorAll('[data-knows]').forEach((b) => b.addEventListener('click', () => send({ t: 'settings', impostorKnows: b.dataset.knows === '1' })));
+    $app.querySelectorAll('[data-wact]').forEach((b) => b.addEventListener('click', () => send({ t: 'wact', target: b.dataset.wact })));
+    $app.querySelectorAll('[data-wvote]').forEach((b) => b.addEventListener('click', () => send({ t: 'wvote', target: b.dataset.wvote })));
+    $app.querySelectorAll('[data-seer]').forEach((b) => b.addEventListener('click', () => send({ t: 'settings', seer: b.dataset.seer === '1' })));
+    $app.querySelectorAll('[data-doc]').forEach((b) => b.addEventListener('click', () => send({ t: 'settings', doctor: b.dataset.doc === '1' })));
     $app.querySelectorAll('[data-vote]').forEach((b) => b.addEventListener('click', () => send({ t: 'vote', target: b.dataset.vote })));
     $app.querySelectorAll('[data-kick]').forEach((b) => b.addEventListener('click', () => send({ t: 'kick', id: b.dataset.kick })));
   }
