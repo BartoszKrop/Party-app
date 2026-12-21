@@ -15,6 +15,7 @@ const RIDDLES = require('./data/riddles.json');
 const CHARADES = require('./data/kalambury.json');
 const RANKINGS = require('./data/rankings.json');
 const CASES = require('./data/detective.json');
+const AGENT_WORDS = require('./data/agenci.json');
 
 const PUBLIC = path.join(__dirname, 'public');
 const MIME = {
@@ -88,7 +89,7 @@ function createRoom(host) {
     code,
     hostId: host.id,
     phase: 'lobby', // lobby | play | vote | result
-    settings: { game: 'pytania', impostors: 'auto', impostorKnows: true, seer: true, doctor: true },
+    settings: { game: 'pytania', impostors: 'auto', impostorKnows: true, seer: true, doctor: true, percival: true },
     players: [host],
     round: 0,
     usedQ: new Set(),
@@ -328,7 +329,7 @@ function wolfView(room, me, v) {
 }
 
 // ---------- Narzedzia narratora (czarne, detektyw, kalambury, ranking) ----------
-const SHOW_MIN = { czarne: 1, detektyw: 1, kalambury: 1, ranking: 1 };
+const SHOW_MIN = { czarne: 1, detektyw: 1, kalambury: 1, ranking: 1, stol: 1, agenci: 1 };
 const isShow = (g) => Object.prototype.hasOwnProperty.call(SHOW_MIN, g);
 function minFor(game) {
   if (game === 'wilkolak') return WOLF_MIN;
@@ -353,7 +354,12 @@ function startShow(room) {
     const k = pick(idx); room.used[key].add(k); return k;
   };
   let s;
-  if (game === 'czarne') {
+  if (game === 'stol') {
+    if (players.length > 10) return 'Okrągły Stół: maks. 10 graczy.';
+    s = startTable(room, ids);
+  } else if (game === 'agenci') {
+    s = startAgents(ids);
+  } else if (game === 'czarne') {
     const item = RIDDLES[fresh('czarne', RIDDLES)];
     s = { kind: game, riddle: item.riddle, solution: item.solution, holderId: pick(ids), revealed: false };
   } else if (game === 'kalambury') {
@@ -396,7 +402,9 @@ function startShow(room) {
 function showView(room, me, v) {
   const s = room.s;
   const out = { kind: s.kind, revealed: s.revealed };
-  if (s.kind === 'czarne') {
+  if (s.kind === 'stol') tableView(s, me, out);
+  else if (s.kind === 'agenci') agentsView(s, me, out);
+  else if (s.kind === 'czarne') {
     out.riddle = s.riddle; out.holderId = s.holderId;
     if (me.id === s.holderId || s.revealed) out.solution = s.solution;
   } else if (s.kind === 'kalambury') {
@@ -414,6 +422,133 @@ function showView(room, me, v) {
   v.s = out;
   v.minPlayers = minFor(room.settings.game);
   return v;
+}
+
+// ---------- Okragly Stol (ukryte role i misje) ----------
+const TEAM_SIZES = { 5: [2, 3, 2, 3, 3], 6: [2, 3, 4, 3, 4], 7: [2, 3, 3, 4, 4], 8: [3, 4, 4, 5, 5], 9: [3, 4, 4, 5, 5], 10: [3, 4, 4, 5, 5] };
+const EVIL = { 1: 0, 2: 1, 3: 1, 4: 1, 5: 2, 6: 2, 7: 3, 8: 3, 9: 3, 10: 4 };
+function startTable(room, ids) {
+  const n = ids.length;
+  const nEvil = EVIL[n];
+  const mixed = shuffle(ids);
+  const evil = mixed.slice(0, nEvil);
+  const good = mixed.slice(nEvil);
+  const extra = room.settings.percival !== false && nEvil >= 2 && good.length >= 2;
+  const roles = {};
+  good.forEach((id, i) => { roles[id] = i === 0 ? 'merlin' : (i === 1 && extra ? 'percival' : 'rycerz'); });
+  evil.forEach((id, i) => { roles[id] = i === 0 ? 'zabojca' : (i === 1 && extra ? 'morgana' : 'slugus'); });
+  return { kind: 'stol', roles, seats: shuffle(ids), leader: 0, quest: 0, results: [], rejects: 0,
+    sizes: (TEAM_SIZES[n] || TEAM_SIZES[5]).map((x) => Math.min(x, n)),
+    stage: 'pick', team: [], cards: {}, winner: null, reason: '', revealed: false };
+}
+const isEvil = (r) => r === 'zabojca' || r === 'morgana' || r === 'slugus';
+const failsNeeded = (s) => (s.seats.length >= 7 && s.quest === 3 ? 2 : 1);
+function endTable(s, winner, reason) { s.stage = 'end'; s.winner = winner; s.reason = reason; s.revealed = true; }
+function nextLeader(s) { s.leader = (s.leader + 1) % s.seats.length; s.team = []; s.cards = {}; s.stage = 'pick'; }
+function tableAction(s, player, isHost, m) {
+  const leader = s.seats[s.leader];
+  const lead = player.id === leader || isHost;
+  if (m.t === 'apick' && s.stage === 'pick' && lead && s.seats.includes(m.id)) {
+    const i = s.team.indexOf(m.id);
+    if (i >= 0) s.team.splice(i, 1);
+    else if (s.team.length < s.sizes[s.quest]) s.team.push(m.id);
+  } else if (m.t === 'asend' && s.stage === 'pick' && lead && s.team.length === s.sizes[s.quest]) {
+    s.stage = 'quest'; s.cards = {};
+  } else if (m.t === 'areject' && s.stage === 'pick' && lead) {
+    s.rejects += 1;
+    if (s.rejects >= 5) endTable(s, 'zli', 'Pięć odrzuconych składów z rzędu.');
+    else nextLeader(s);
+  } else if (m.t === 'aback' && s.stage === 'quest' && lead) {
+    s.stage = 'pick'; s.cards = {};
+  } else if (m.t === 'acard' && s.stage === 'quest' && s.team.includes(player.id) && typeof m.ok === 'boolean') {
+    if (!m.ok && !isEvil(s.roles[player.id])) return;
+    s.cards[player.id] = m.ok ? 'ok' : 'fail';
+    if (s.team.every((id) => s.cards[id])) {
+      const fails = s.team.filter((id) => s.cards[id] === 'fail').length;
+      s.results.push({ success: fails < failsNeeded(s), fails });
+      s.rejects = 0;
+      const won = s.results.filter((r) => r.success).length;
+      if (s.results.length - won >= 3) return endTable(s, 'zli', 'Trzy sabotowane misje.');
+      if (won >= 3) {
+        s.team = []; s.cards = {};
+        if (Object.values(s.roles).includes('zabojca')) s.stage = 'assassin';
+        else endTable(s, 'dobrzy', 'Trzy udane misje.');
+        return;
+      }
+      s.quest += 1;
+      nextLeader(s);
+    }
+  } else if (m.t === 'akill' && s.stage === 'assassin' && s.roles[player.id] === 'zabojca' && s.roles[m.id] && !isEvil(s.roles[m.id])) {
+    if (s.roles[m.id] === 'merlin') endTable(s, 'zli', 'Zabójca trafił Merlina.');
+    else endTable(s, 'dobrzy', 'Zabójca nie trafił Merlina.');
+  }
+}
+function tableView(s, me, out) {
+  const role = s.roles[me.id] || null;
+  const ids = Object.keys(s.roles);
+  let sees = [];
+  if (role === 'merlin') sees = ids.filter((id) => isEvil(s.roles[id]));
+  else if (role === 'percival') sees = ids.filter((id) => s.roles[id] === 'merlin' || s.roles[id] === 'morgana');
+  else if (role && isEvil(role)) sees = ids.filter((id) => id !== me.id && isEvil(s.roles[id]));
+  Object.assign(out, {
+    role, sees, seats: s.seats, leaderId: s.seats[s.leader], quest: s.quest, sizes: s.sizes, results: s.results,
+    rejects: s.rejects, stage: s.stage, team: s.team, played: Object.keys(s.cards), myCard: s.cards[me.id] || null,
+    need: failsNeeded(s), nEvil: ids.filter((id) => isEvil(s.roles[id])).length, inGame: [...new Set(Object.values(s.roles))],
+    winner: s.winner, reason: s.reason, roles: s.revealed ? s.roles : undefined,
+  });
+}
+
+// ---------- Tajni agenci (dwie druzyny, plansza 25 slow) ----------
+function startAgents(ids) {
+  const mixed = shuffle(ids);
+  const teams = {};
+  mixed.forEach((id, i) => { teams[id] = i % 2 ? 'b' : 'r'; });
+  const first = pick(['r', 'b']);
+  const second = first === 'r' ? 'b' : 'r';
+  const key = shuffle([...Array(9).fill(first), ...Array(8).fill(second), ...Array(7).fill('n'), 'x']);
+  return { kind: 'agenci', words: shuffle(AGENT_WORDS).slice(0, 25), key, open: Array(25).fill(false),
+    teams, caps: { r: mixed.find((id) => teams[id] === 'r') || null, b: mixed.find((id) => teams[id] === 'b') || null },
+    turn: first, winner: null, reason: '', revealed: false };
+}
+const other = (t) => (t === 'r' ? 'b' : 'r');
+function endAgents(s, winner, reason) { s.winner = winner; s.reason = reason; s.revealed = true; }
+// Zgaduje czlonek druzyny (nie kapitan). Gdy druzyna nie ma takiej osoby (testy), kapitan lub host.
+function canGuess(room, s, player) {
+  const ops = connected(room).filter((p) => s.teams[p.id] === s.turn && s.caps[s.turn] !== p.id);
+  if (ops.length) return ops.some((p) => p.id === player.id);
+  return player.id === s.caps[s.turn] || room.hostId === player.id;
+}
+function agentsAction(room, s, player, m) {
+  if (s.revealed) return;
+  const started = s.open.some(Boolean);
+  if (m.t === 'gopen' && Number.isInteger(m.i) && m.i >= 0 && m.i < 25 && !s.open[m.i] && canGuess(room, s, player)) {
+    s.open[m.i] = true;
+    const k = s.key[m.i];
+    if (k === 'x') return endAgents(s, other(s.turn), 'Trafiony zamachowiec.');
+    for (const t of ['r', 'b']) {
+      if (s.key.every((x, i) => x !== t || s.open[i])) return endAgents(s, t, 'Wszyscy agenci odnalezieni.');
+    }
+    if (k !== s.turn) s.turn = other(s.turn);
+  } else if (m.t === 'gend' && canGuess(room, s, player)) {
+    s.turn = other(s.turn);
+  } else if (m.t === 'gteam' && !started && s.teams[player.id]) {
+    const from = s.teams[player.id];
+    s.teams[player.id] = other(from);
+    if (s.caps[from] === player.id) s.caps[from] = Object.keys(s.teams).find((id) => s.teams[id] === from) || null;
+    if (!s.caps[other(from)]) s.caps[other(from)] = player.id;
+  } else if (m.t === 'gcap' && !started && s.teams[player.id]) {
+    s.caps[s.teams[player.id]] = player.id;
+  }
+}
+function agentsView(s, me, out) {
+  const cap = s.caps.r === me.id || s.caps.b === me.id;
+  Object.assign(out, {
+    words: s.words, teams: s.teams, caps: s.caps, turn: s.turn, winner: s.winner, reason: s.reason, cap,
+    started: s.open.some(Boolean),
+    colors: s.key.map((k, i) => (s.open[i] || s.revealed ? k : null)), open: s.open,
+    key: cap || s.revealed ? s.key : undefined,
+    left: { r: s.key.filter((k, i) => k === 'r' && !s.open[i]).length, b: s.key.filter((k, i) => k === 'b' && !s.open[i]).length },
+  });
 }
 
 // ---------- state views ----------
@@ -536,7 +671,8 @@ wss.on('connection', (ws) => {
       case 'settings': {
         if (!isHost || room.phase !== 'lobby') return;
         const s = room.settings;
-        if (['pytania', 'slowa', 'wilkolak', 'czarne', 'detektyw', 'kalambury', 'ranking'].includes(m.game)) s.game = m.game;
+        if (['pytania', 'slowa', 'wilkolak', 'czarne', 'detektyw', 'kalambury', 'ranking', 'stol', 'agenci'].includes(m.game)) s.game = m.game;
+        if (typeof m.percival === 'boolean') s.percival = m.percival;
         if (typeof m.seer === 'boolean') s.seer = m.seer;
         if (typeof m.doctor === 'boolean') s.doctor = m.doctor;
         if (m.impostors === 'auto' || [1, 2, 3].includes(m.impostors)) s.impostors = m.impostors;
@@ -558,6 +694,16 @@ wss.on('connection', (ws) => {
       case 'lobby': {
         if (!isHost) return;
         room.phase = 'lobby'; room.cur = null; room.w = null; room.s = null;
+        break;
+      }
+      case 'apick': case 'asend': case 'areject': case 'aback': case 'acard': case 'akill': {
+        if (room.phase !== 'show' || !room.s || room.s.kind !== 'stol') return;
+        tableAction(room.s, player, isHost, m);
+        break;
+      }
+      case 'gopen': case 'gend': case 'gteam': case 'gcap': {
+        if (room.phase !== 'show' || !room.s || room.s.kind !== 'agenci') return;
+        agentsAction(room, room.s, player, m);
         break;
       }
       case 'snext': {

@@ -9,6 +9,8 @@ Mini hubik gier imprezowych, każdy gra na swoim telefonie.
 - **Detektyw** – każdy ma kartę z alibi, jeden jest mordercą i kłamie. Host ujawnia mordercę.
 - **Kalambury** – hasło widzi tylko pokazujący, kolejka rotuje, jest 60-sekundowy odliczacz.
 - **Ranking** – jedna osoba układa ranking po cichu (może zmieniać, zatwierdza, pokazuje), reszta zgaduje.
+- **Okrągły Stół** – ukryte role (Merlin, Parsifal, Zabójca, Morgana), misje i sabotaż, 5–10 osób. Głosowanie na skład na głos.
+- **Tajni agenci** – dwie drużyny, plansza 25 słów, kapitanowie widzą klucz. Od 4 osób.
 - **Kontakt** – tylko zasady (strona w aplikacji).
 
 ## Uruchomienie lokalnie

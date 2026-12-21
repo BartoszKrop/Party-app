@@ -20,8 +20,12 @@
     kalambury: { name: 'Kalambury', desc: 'Telefon losuje hasło tylko dla pokazującego. Kolejka zmienia się sama.', short: 'Kalambury' },
     ranking: { name: 'Ranking', desc: 'Jedna osoba układa ranking po cichu, reszta zgaduje wspólnie, jak go ułożyła.', short: 'Ranking' },
   });
+  Object.assign(GAMES, {
+    stol: { name: 'Okrągły Stół', desc: 'Ukryte drużyny dobrych i złych, misje i sabotaż. Od 5 do 10 osób.', short: 'Okrągły Stół' },
+    agenci: { name: 'Tajni agenci', desc: 'Dwie drużyny, 25 słów. Kapitan daje jedno skojarzenie i liczbę, drużyna zgaduje. Od 4 osób.', short: 'Tajni agenci' },
+  });
   GAMES.pytania.short = 'Pytania'; GAMES.slowa.short = 'Słowa'; GAMES.wilkolak.short = 'Wilkołak';
-  const SHOW = ['czarne', 'detektyw', 'kalambury', 'ranking'];
+  const SHOW = ['czarne', 'detektyw', 'kalambury', 'ranking', 'stol', 'agenci'];
   const ROLES = {
     wilk: ['🐺', 'Wilkołak', 'Co noc wspólnie z innymi wilkołakami wybieracie ofiarę. W dzień udajesz niewinnego.'],
     wies: ['🧑‍🌾', 'Wieśniak', 'Nie masz mocy. Obserwuj i głosuj mądrze. Nocą dotknij kogokolwiek, żeby nikt nie wiedział, że nic nie robisz.'],
@@ -82,7 +86,7 @@
   const HUB = [
     ['pytania', '🕵️', 'Impostor: pytania'], ['slowa', '🔤', 'Impostor: słowa'], ['wilkolak', '🐺', 'Wilkołak'],
     ['czarne', '🕯️', 'Czarne historie'], ['detektyw', '🔍', 'Detektyw'], ['kalambury', '🎭', 'Kalambury'],
-    ['ranking', '📊', 'Ranking'],
+    ['ranking', '📊', 'Ranking'], ['stol', '🛡️', 'Okrągły Stół'], ['agenci', '🕶️', 'Tajni agenci'],
   ];
   function hub() {
     return `
@@ -187,7 +191,7 @@
         <div class="seg wrap">
           ${Object.keys(GAMES).map((g) => `<button data-game="${g}" class="${s.game === g ? 'sel' : ''}">${esc(GAMES[g].short)}</button>`).join('')}
         </div>
-        ${SHOW.includes(s.game) ? `<p>${esc(GAMES[s.game].desc)}</p>` : `        <div class="lbl">Liczba ${s.game === 'wilkolak' ? 'wilkołaków' : 'impostorów'}: ${esc(impLabel)}</div>
+        ${SHOW.includes(s.game) ? `<p>${esc(GAMES[s.game].desc)}</p>${s.game === 'stol' ? `<div class="lbl">Parsifal i Morgana</div><div class="seg"><button data-perc="1" class="${s.percival ? 'sel' : ''}">Tak</button><button data-perc="0" class="${!s.percival ? 'sel' : ''}">Nie</button></div>` : ''}` : `        <div class="lbl">Liczba ${s.game === 'wilkolak' ? 'wilkołaków' : 'impostorów'}: ${esc(impLabel)}</div>
         <div class="seg">
           ${['auto', 1, 2, 3].map((v) => `<button data-imp="${v}" class="${s.impostors === v ? 'sel' : ''}">${v === 'auto' ? 'Auto' : v}</button>`).join('')}
         </div>
@@ -341,8 +345,10 @@
   // ---------- Narrator w kieszeni ----------
   let timerBase = 0;
   function showFooter(activeId) {
-    const can = isHost() || me === activeId;
-    return `${can ? '<button class="btn ghost" id="snext">Dalej: następna runda</button>' : ''}${isHost() ? '<button class="back" id="tolobby">Wróć do lobby</button>' : ''}`;
+    // w grach z przebiegiem nowa gra dopiero po końcu, żeby nie skasować jej przypadkiem
+    const long = state.s.kind === 'stol' || state.s.kind === 'agenci';
+    const can = (isHost() || me === activeId) && (!long || state.s.winner);
+    return `${can ? `<button class="btn ghost" id="snext">${long ? 'Nowa gra' : 'Dalej: następna runda'}</button>` : ''}${isHost() ? '<button class="back" id="tolobby">Wróć do lobby</button>' : ''}`;
   }
   function secretBox(label, html) {
     if (!revealed) return `<div class="secret" id="secret"><div class="lab">${esc(label)}</div><div class="hid">👆 Dotknij, żeby zobaczyć<br><small>(upewnij się, że nikt nie patrzy)</small></div></div>`;
@@ -371,6 +377,8 @@
         ${showFooter(s.performerId)}`;
     }
     if (s.kind === 'ranking') return rankingView(s);
+    if (s.kind === 'stol') return tableView(s);
+    if (s.kind === 'agenci') return agentsView(s);
     if (s.kind === 'detektyw') return detectiveView(s);
     return '';
   }
@@ -411,6 +419,72 @@
       ${showFooter(null)}`;
   }
 
+  // ---------- Okrągły Stół ----------
+  const KNIGHT = {
+    merlin: ['🧙', 'Merlin', 'Znasz złych. Pomagaj tak, żeby zabójca cię nie rozpoznał.', 'Źli'],
+    percival: ['🛡️', 'Parsifal', 'Jedna z tych osób to Merlin, druga to Morgana.', 'Merlin albo Morgana'],
+    rycerz: ['⚔️', 'Rycerz', 'Jesteś dobry. Na misji możesz tylko pomóc.', ''],
+    zabojca: ['🗡️', 'Zabójca (zły)', 'Po trzech udanych misjach wskazujesz Merlina.', 'Twoi'],
+    morgana: ['🦹', 'Morgana (zła)', 'Parsifal widzi cię jak Merlina. Udawaj go.', 'Twoi'],
+    slugus: ['😈', 'Sługus (zły)', 'Sabotuj misje i nie daj się złapać.', 'Twoi'],
+  };
+  function tableView(s) {
+    const R = KNIGHT[s.role];
+    const lead = s.leaderId === me || isHost();
+    const size = s.sizes[s.quest];
+    const track = s.sizes.map((n, i) => { const r = s.results[i]; return `<span class="q ${r ? (r.success ? 'ok' : 'bad') : (i === s.quest ? 'now' : '')}">${r ? (r.success ? '✔' : '✖') : n}</span>`; }).join('');
+    const card = R ? secretBox('Twoja rola', `<div class="big">${R[0]} ${R[1]}</div><div style="color:var(--mut);font-size:14px">${R[2]}</div>${R[3] ? `<div class="hint">${R[3]}: <b>${s.sees.length ? s.sees.map((i) => esc(nameOf(i))).join(', ') : 'nikt'}</b></div>` : ''}`) : '';
+    const last = s.results[s.results.length - 1];
+    let body = '';
+    if (s.stage === 'pick') {
+      body = `<div class="card"><b>Lider: ${esc(nameOf(s.leaderId))}</b><p>Wybiera ${size} os. na misję. Potem wszyscy głosują na skład na głos (kciuk w górę albo w dół).</p>
+        ${s.seats.map((id) => `<button class="vote ${s.team.includes(id) ? 'sel' : ''}" ${lead ? `data-apick="${esc(id)}"` : 'disabled'}>${esc(nameOf(id))}${s.team.includes(id) ? '<span class="v">w składzie</span>' : ''}</button>`).join('')}
+        ${lead ? `<button class="btn red" id="asend" ${s.team.length === size ? '' : 'disabled'}>Skład przyjęty, ruszamy</button><button class="btn ghost" id="areject">Skład odrzucony (${s.rejects}/5)</button>` : `<p>Odrzucone składy z rzędu: ${s.rejects}/5</p>`}</div>`;
+    } else if (s.stage === 'quest') {
+      const mine = s.team.includes(me);
+      const evil = ['zabojca', 'morgana', 'slugus'].includes(s.role);
+      body = `<div class="card" style="text-align:center"><b>Misja: ${s.team.map((i) => esc(nameOf(i))).join(', ')}</b><p>Zagrane karty: ${s.played.length}/${s.team.length}</p>
+        ${mine ? (s.myCard ? '<p>✔ Karta zagrana.</p>' : `<p>Wybierz po cichu.</p><div class="row"><button class="btn" data-acard="1">Pomagam</button><button class="btn ${evil ? 'red' : 'ghost'}" data-acard="0" ${evil ? '' : 'disabled'}>Sabotuję</button></div>`) : ''}
+        ${lead ? '<button class="back" id="aback">Cofnij do wyboru składu</button>' : ''}</div>`;
+    } else if (s.stage === 'assassin') {
+      body = s.role === 'zabojca'
+        ? `<div class="card"><b>Kto jest Merlinem?</b>${s.seats.filter((id) => id !== me && !s.sees.includes(id)).map((id) => `<button class="vote" data-akill="${esc(id)}">${esc(nameOf(id))}</button>`).join('')}</div>`
+        : '<div class="card" style="text-align:center"><b>Trzy misje udane!</b><p>Źli mają ostatnią szansę: zabójca wskazuje Merlina.</p></div>';
+    } else {
+      body = `<div class="res"><div class="em">${s.winner === 'zli' ? '😈' : '🏰'}</div><h2>${s.winner === 'zli' ? 'Źli wygrywają!' : 'Dobrzy wygrywają!'}</h2><p>${esc(s.reason)}</p></div>`;
+    }
+    const roles = s.roles ? `<div class="card"><b>Role</b><ul class="players">${s.seats.map((id) => `<li><span class="pn">${esc(nameOf(id))}</span><span>${KNIGHT[s.roles[id]][0]} ${KNIGHT[s.roles[id]][1]}</span></li>`).join('')}</ul></div>` : '';
+    return `${header()}
+      <div class="card" style="text-align:center"><div class="track">${track}</div>
+        ${last ? `<p>Ostatnia misja: ${last.success ? 'udana' : 'nieudana'} (sabotaży: ${last.fails})</p>` : ''}
+        ${s.need === 2 && s.stage !== 'end' ? '<p>Ta misja pada dopiero przy 2 sabotażach.</p>' : ''}
+        <p>Złych w grze: <b>${s.nEvil}</b></p></div>
+      ${card}${body}${roles}${showFooter(null)}`;
+  }
+
+  // ---------- Tajni agenci ----------
+  let gsel = -1;
+  function agentsView(s) {
+    const TEAM = { r: 'Czerwoni', b: 'Niebiescy' };
+    const myTeam = s.teams[me];
+    const ops = state.players.filter((p) => p.connected && s.teams[p.id] === s.turn && s.caps[s.turn] !== p.id);
+    const can = !s.winner && (ops.length ? ops.some((p) => p.id === me) : (s.caps[s.turn] === me || isHost()));
+    if (!can || s.open[gsel]) gsel = -1;
+    const roster = (t) => Object.keys(s.teams).filter((id) => s.teams[id] === t).map((id) => esc(nameOf(id)) + (s.caps[t] === id ? ' ⭐' : '')).join(', ') || 'nikt';
+    const board = s.words.map((w, i) => {
+      const cls = s.colors[i] ? 'open c-' + s.colors[i] : (s.key ? 'key k-' + s.key[i] : '');
+      return `<button class="ag ${cls} ${gsel === i ? 'pick' : ''}" ${can && !s.open[i] ? `data-gsel="${i}"` : ''}>${esc(w)}</button>`;
+    }).join('');
+    return `${header()}
+      ${s.winner ? `<div class="res"><h2>${TEAM[s.winner]} wygrywają!</h2><p>${esc(s.reason)}</p></div>` : `<h2 class="t-${s.turn}">Tura: ${TEAM[s.turn]}</h2>`}
+      <div class="card"><div class="t-r"><b>Czerwoni (${s.left.r}):</b> ${roster('r')}</div><div class="t-b"><b>Niebiescy (${s.left.b}):</b> ${roster('b')}</div>
+        ${!s.started && !s.winner && myTeam ? `<div class="row"><button class="btn ghost" id="gteam">Zmień drużynę</button>${s.caps[myTeam] === me ? '' : '<button class="btn ghost" id="gcap">Zostań kapitanem</button>'}</div>` : ''}</div>
+      <div class="agrid">${board}</div>
+      ${s.cap && !s.winner ? '<p style="text-align:center">Jesteś kapitanem ⭐. Ramki pokazują kolory, ⬛ to zamachowiec. Nie pokazuj ekranu.</p>' : ''}
+      ${can ? `<button class="btn red" id="gopen" ${gsel >= 0 ? '' : 'disabled'}>${gsel >= 0 ? 'Odkryj: ' + esc(s.words[gsel]) : 'Wybierz słowo'}</button><button class="btn ghost" id="gend">Kończymy zgadywanie</button>` : ''}
+      ${showFooter(null)}`;
+  }
+
   // ---------- render ----------
   function render() {
     const active = document.activeElement;
@@ -442,6 +516,14 @@
       if (c.length !== 4) { err = 'Kod ma 4 litery.'; return render(); }
       LS.set('pa_lastcode', c); send({ t: 'join', name: n, code: c });
     });
+    const each = (attr, fn) => $app.querySelectorAll('[data-' + attr + ']').forEach((b) => b.addEventListener('click', () => fn(b.dataset[attr])));
+    each('perc', (v) => send({ t: 'settings', percival: v === '1' }));
+    each('apick', (id) => send({ t: 'apick', id }));
+    each('akill', (id) => { if (confirm('Na pewno? To rozstrzyga grę.')) send({ t: 'akill', id }); });
+    each('acard', (v) => send({ t: 'acard', ok: v === '1' }));
+    each('gsel', (i) => { gsel = Number(i); render(); });
+    on('gopen', () => { if (gsel >= 0) send({ t: 'gopen', i: gsel }); gsel = -1; });
+    for (const t of ['asend', 'areject', 'aback', 'gend', 'gteam', 'gcap']) on(t, () => send({ t }));
     on('hlobby', () => send({ t: 'lobby' }));
     on('leave', () => { LS.del('pa_token'); LS.del('pa_code'); send({ t: 'leave' }); });
     on('copy', () => {

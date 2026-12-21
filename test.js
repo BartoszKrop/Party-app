@@ -211,10 +211,55 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   host.send({ t: 'sreveal' }); await wait(60);
   assert(host.state.s.murdererId, 'host ujawnia mordercę');
 
+  // --- Okragly Stol: 6 graczy ---
+  await startGame('stol');
+  const st = () => host.state.s;
+  const who = (id) => live.find((c) => c.me === id);
+  const evil = (c) => ['zabojca', 'morgana', 'slugus'].includes(c.state.s.role);
+  assert.strictEqual(live.filter(evil).length, 2, '2 zlych przy 6');
+  assert.strictEqual(live.find((c) => c.state.s.role === 'merlin').state.s.sees.length, 2);
+  assert(live.filter((c) => c.state.s.role === 'rycerz').every((c) => !c.state.s.sees.length), 'rycerz nic nie widzi');
+  assert.strictEqual(st().roles, undefined, 'role ukryte');
+  const goods = live.filter((c) => !evil(c));
+  for (let q = 0; q < 3; q++) {
+    const size = st().sizes[q];
+    const lead = who(st().leaderId);
+    const team = goods.slice(0, size);
+    for (const c of team) { lead.send({ t: 'apick', id: c.me }); await wait(30); }
+    lead.send({ t: 'asend' }); await wait(50);
+    assert.strictEqual(st().stage, 'quest');
+    team[0].send({ t: 'acard', ok: false }); await wait(40);
+    assert.strictEqual(st().played.length, 0, 'dobry nie sabotuje');
+    for (const c of team) { c.send({ t: 'acard', ok: true }); await wait(30); }
+    await wait(40);
+  }
+  assert.strictEqual(st().stage, 'assassin');
+  const killer = live.find((c) => c.state.s.role === 'zabojca');
+  killer.send({ t: 'akill', id: live.find((c) => c.state.s.role === 'merlin').me }); await wait(60);
+  assert.strictEqual(st().winner, 'zli');
+  assert(st().roles, 'role po grze');
+
+  // --- Tajni agenci ---
+  await startGame('agenci');
+  const caps = live.filter((c) => c.state.s.key);
+  assert.strictEqual(caps.length, 2, 'klucz widza tylko kapitanowie');
+  const turn = st().turn;
+  const key = caps[0].state.s.key;
+  assert.strictEqual(key.filter((k) => k === turn).length, 9);
+  assert.strictEqual(key.filter((k) => k === 'x').length, 1);
+  const op = live.find((c) => c.state.s.teams[c.me] === turn && c.state.s.caps[turn] !== c.me);
+  who(st().caps[turn]).send({ t: 'gopen', i: 0 }); await wait(40);
+  assert(!st().open[0], 'kapitan nie zgaduje');
+  op.send({ t: 'gopen', i: key.indexOf('n') }); await wait(50);
+  assert.notStrictEqual(st().turn, turn, 'neutralne konczy ture');
+  const op2 = live.find((c) => c.state.s.teams[c.me] === st().turn && c.state.s.caps[c.state.s.turn] !== c.me);
+  op2.send({ t: 'gopen', i: key.indexOf('x') }); await wait(50);
+  assert.strictEqual(st().winner, turn, 'zamachowiec = przegrana');
+
   // --- samotny gracz: kazda gra da sie wystartowac ---
   const solo = client(port); await solo.open;
   solo.send({ t: 'create', name: 'Solo' }); await wait(80);
-  for (const g of ['pytania', 'slowa', 'wilkolak', 'czarne', 'detektyw', 'kalambury', 'ranking']) {
+  for (const g of ['pytania', 'slowa', 'wilkolak', 'czarne', 'detektyw', 'kalambury', 'ranking', 'stol', 'agenci']) {
     solo.send({ t: 'lobby' }); await wait(40);
     solo.send({ t: 'settings', game: g }); await wait(40);
     solo.send({ t: 'start' }); await wait(80);
