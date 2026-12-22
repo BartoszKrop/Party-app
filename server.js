@@ -14,7 +14,6 @@ const WORDS = require('./data/words.json');
 const RIDDLES = require('./data/riddles.json');
 const CHARADES = require('./data/kalambury.json');
 const RANKINGS = require('./data/rankings.json');
-const CASES = require('./data/detective.json');
 const AGENT_WORDS = require('./data/agenci.json');
 
 const PUBLIC = path.join(__dirname, 'public');
@@ -329,7 +328,7 @@ function wolfView(room, me, v) {
 }
 
 // ---------- Narzedzia narratora (czarne, detektyw, kalambury, ranking) ----------
-const SHOW_MIN = { czarne: 1, detektyw: 1, kalambury: 1, ranking: 1, stol: 1, agenci: 1 };
+const SHOW_MIN = { czarne: 1, kalambury: 1, ranking: 1, stol: 1, agenci: 1 };
 const isShow = (g) => Object.prototype.hasOwnProperty.call(SHOW_MIN, g);
 function minFor(game) {
   if (game === 'wilkolak') return WOLF_MIN;
@@ -369,29 +368,6 @@ function startShow(room) {
     const item = RANKINGS[fresh('rank', RANKINGS)];
     s = { kind: game, title: item.title, items: item.items.slice(), rankerId: nextIn(room, 'rankIdx', ids),
       order: shuffle(item.items.map((_, i) => i)), confirmed: false, revealed: false };
-  } else if (game === 'detektyw') {
-    const c = CASES[fresh('det', CASES)];
-    const n = ids.length;
-    const chars = shuffle(c.chars).slice(0, n);
-    while (chars.length < n) chars.push('Gość ' + (chars.length + 1));
-    const order = shuffle(ids);
-    const charOf = {};
-    order.forEach((id, i) => { charOf[id] = chars[i]; });
-    const murdererId = order[0];
-    const innocents = order.slice(1);
-    const roomOf = {};
-    innocents.forEach((id) => { roomOf[id] = pick(c.rooms); });
-    const alibiFriend = innocents.length ? pick(innocents) : null;
-    const fakeRoom = alibiFriend ? roomOf[alibiFriend] : pick(c.rooms);
-    const cards = {};
-    for (const id of innocents) {
-      const seen = innocents.filter((o) => o !== id && roomOf[o] === roomOf[id]).map((o) => charOf[o]);
-      cards[id] = { role: 'niewinny', character: charOf[id], room: roomOf[id], seen };
-    }
-    cards[murdererId] = { role: 'morderca', character: charOf[murdererId], room: c.murderRoom,
-      fakeRoom, fakeSeen: alibiFriend ? [charOf[alibiFriend]] : [] };
-    s = { kind: game, name: c.name, intro: c.intro, victim: c.victim, murderRoom: c.murderRoom, time: c.time,
-      rooms: c.rooms, cast: ids.map((id) => ({ id, character: charOf[id] })), cards, murdererId, revealed: false };
   }
   room.round += 1;
   room.cur = null; room.w = null;
@@ -413,11 +389,6 @@ function showView(room, me, v) {
   } else if (s.kind === 'ranking') {
     out.title = s.title; out.items = s.items; out.rankerId = s.rankerId; out.confirmed = s.confirmed;
     if (me.id === s.rankerId || s.revealed) out.order = s.order;
-  } else if (s.kind === 'detektyw') {
-    out.name = s.name; out.intro = s.intro; out.victim = s.victim; out.murderRoom = s.murderRoom;
-    out.time = s.time; out.rooms = s.rooms; out.cast = s.cast;
-    out.card = s.cards[me.id] || null;
-    if (s.revealed) out.murdererId = s.murdererId;
   }
   v.s = out;
   v.minPlayers = minFor(room.settings.game);
@@ -671,7 +642,7 @@ wss.on('connection', (ws) => {
       case 'settings': {
         if (!isHost || room.phase !== 'lobby') return;
         const s = room.settings;
-        if (['pytania', 'slowa', 'wilkolak', 'czarne', 'detektyw', 'kalambury', 'ranking', 'stol', 'agenci'].includes(m.game)) s.game = m.game;
+        if (['pytania', 'slowa', 'wilkolak', 'czarne', 'kalambury', 'ranking', 'stol', 'agenci'].includes(m.game)) s.game = m.game;
         if (typeof m.percival === 'boolean') s.percival = m.percival;
         if (typeof m.seer === 'boolean') s.seer = m.seer;
         if (typeof m.doctor === 'boolean') s.doctor = m.doctor;
@@ -719,8 +690,7 @@ wss.on('connection', (ws) => {
         const sh = room.s;
         if (room.phase !== 'show' || !sh || sh.revealed) return;
         const active = sh.holderId || sh.performerId || sh.rankerId;
-        if (sh.kind === 'detektyw') { if (!isHost) return; }
-        else if (player.id !== active && !isHost) return;
+        if (player.id !== active && !isHost) return;
         if (sh.kind === 'ranking' && !sh.confirmed) return fail('Najpierw zatwierdź ranking.');
         sh.revealed = true;
         break;

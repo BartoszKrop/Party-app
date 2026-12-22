@@ -16,7 +16,6 @@
   };
   Object.assign(GAMES, {
     czarne: { name: 'Czarne historie', desc: 'Jedna osoba zna rozwiązanie zagadki, reszta zadaje jej pytania na „tak/nie”.', short: 'Czarne historie' },
-    detektyw: { name: 'Detektyw', desc: 'Każdy dostaje swoją kartę z alibi. Porównujcie je na głos, bo jeden z was jest mordercą.', short: 'Detektyw' },
     kalambury: { name: 'Kalambury', desc: 'Telefon losuje hasło tylko dla pokazującego. Kolejka zmienia się sama.', short: 'Kalambury' },
     ranking: { name: 'Ranking', desc: 'Jedna osoba układa ranking po cichu, reszta zgaduje wspólnie, jak go ułożyła.', short: 'Ranking' },
   });
@@ -25,7 +24,7 @@
     agenci: { name: 'Tajni agenci', desc: 'Dwie drużyny, 25 słów. Kapitan daje jedno skojarzenie i liczbę, drużyna zgaduje. Od 4 osób.', short: 'Tajni agenci' },
   });
   GAMES.pytania.short = 'Pytania'; GAMES.slowa.short = 'Słowa'; GAMES.wilkolak.short = 'Wilkołak';
-  const SHOW = ['czarne', 'detektyw', 'kalambury', 'ranking', 'stol', 'agenci'];
+  const SHOW = ['czarne', 'kalambury', 'ranking', 'stol', 'agenci'];
   const ROLES = {
     wilk: ['🐺', 'Wilkołak', 'Co noc wspólnie z innymi wilkołakami wybieracie ofiarę. W dzień udajesz niewinnego.'],
     wies: ['🧑‍🌾', 'Wieśniak', 'Nie masz mocy. Obserwuj i głosuj mądrze. Nocą dotknij kogokolwiek, żeby nikt nie wiedział, że nic nie robisz.'],
@@ -85,7 +84,7 @@
   // ---------- widoki poza pokojem ----------
   const HUB = [
     ['pytania', '🕵️', 'Impostor: pytania'], ['slowa', '🔤', 'Impostor: słowa'], ['wilkolak', '🐺', 'Wilkołak'],
-    ['czarne', '🕯️', 'Czarne historie'], ['detektyw', '🔍', 'Detektyw'], ['kalambury', '🎭', 'Kalambury'],
+    ['czarne', '🕯️', 'Czarne historie'], ['🔍', 'Detektyw'], ['kalambury', '🎭', 'Kalambury'],
     ['ranking', '📊', 'Ranking'], ['stol', '🛡️', 'Okrągły Stół'], ['agenci', '🕶️', 'Tajni agenci'],
   ];
   function hub() {
