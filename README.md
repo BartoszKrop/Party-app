@@ -12,6 +12,8 @@ Mini hubik gier imprezowych, każdy gra na swoim telefonie.
 - **Tajni agenci** – dwie drużyny, plansza 25 słów, kapitanowie widzą klucz. Od 4 osób.
 - **Kontakt** – tylko zasady (strona w aplikacji).
 
+Pełne zasady każdej gry są w `public/rules.js` (przycisk „Zasady” w aplikacji).
+
 ## Uruchomienie lokalnie
 ```
 npm install

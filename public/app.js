@@ -41,6 +41,8 @@
   let revealed = false;
   let lastRoundKey = '';
   let pendingGameOnCreate = null;
+  let rulesScroll = 0;
+  let rulesFor = null;  // otwarta strona zasad (poza i w trakcie gry)
   let retry = 0;
 
   // ---------- połączenie ----------
@@ -93,7 +95,7 @@
       <p class="sub">Gry na imprezę. Każdy gra na swoim telefonie.</p>
       <div class="grid2">
         ${HUB.map(([g, ico, name]) => `<button class="gt" data-go="join" data-game="${g}"><span class="ic">${ico}</span><b>${esc(name)}</b><span>${esc(GAMES[g].desc)}</span></button>`).join('')}
-        <button class="gt" data-go="rules"><span class="ic">🤝</span><b>Kontakt</b><span>Tylko zasady. Gra bez aplikacji.</span></button>
+        <button class="gt" data-rules="kontakt"><span class="ic">🤝</span><b>Kontakt</b><span>Tylko zasady. Gra bez aplikacji.</span></button>
       </div>`;
   }
 
@@ -105,6 +107,7 @@
       <button class="back" data-go="hub">← Wróć</button>
       <h1>${esc(g.name)}</h1>
       <p class="sub">${esc(g.desc)}</p>
+      ${rulesBtn(pickedGame)}
       <div class="card">
         <div class="lbl">Twoje imię</div>
         <input id="name" maxlength="18" placeholder="np. Bartek" value="${esc(LS.get('pa_name') || '')}" autocomplete="off">
@@ -119,43 +122,23 @@
   }
 
   function rules() {
+    const key = rulesFor || 'kontakt';
+    const name = key === 'kontakt' ? 'Kontakt' : GAMES[key].name;
     return `
-      <button class="back" data-go="hub">← Wróć</button>
-      <h1>🤝 Kontakt</h1>
-      <p class="sub">Gra słowna bez aplikacji. Najlepiej w 4+ osoby.</p>
-      <div class="card rules">
-        <h3>Przygotowanie</h3>
-        <ul>
-          <li>Jedna osoba (<b>właściciel hasła</b>) wymyśla tajne hasło, np. „metro”.</li>
-          <li>Mówi tylko pierwszą literę: <b>M</b>.</li>
-        </ul>
-        <h3>Przebieg</h3>
-        <ol>
-          <li>Ktoś z reszty graczy (nazwijmy go <b>opisującym</b>) wymyśla w głowie dowolne słowo zaczynające się na ujawnione litery i mówi <b>tylko jego kategorię lub opis</b>, np. „środek transportu pod ziemią”.</li>
-          <li>Ktoś inny, kto domyśla się, o jakie słowo chodzi, mówi: <b>„Kontakt!”</b>.</li>
-          <li>Opisujący <b>odlicza do 5</b>. Na końcu odliczania opisujący i osoba, która zawołała kontakt, <b>jednocześnie mówią swoje słowo na głos</b>.</li>
-          <li>Jeśli to <b>to samo słowo</b>, kontakt się udał, a właściciel hasła <b>podaje kolejną literę</b> (M → Me…).</li>
-          <li>Jeśli słowa się różnią, nic się nie dzieje. Następna osoba daje swój opis.</li>
-        </ol>
-        <h3>Zbijanie przez właściciela hasła</h3>
-        <ul>
-          <li>Właściciel hasła też słucha opisów i może spróbować <b>zbić kontakt</b>: zanim skończy się odliczanie, mówi na głos słowo, które jego zdaniem ma na myśli opisujący (np. „metro!”).</li>
-          <li>Jeśli trafił, kontakt jest zbity i nie ma kolejnej litery. Jeśli nie trafił, odliczanie toczy się dalej.</li>
-        </ul>
-        <h3>Koniec gry</h3>
-        <ul>
-          <li>Gra kończy się, gdy ktoś odgadnie całe hasło.</li>
-        </ul>
-        <p>Wskazówka: dobre opisy są wąskie, ale nie za proste. „Zwierzę” to za mało, „zwierzę, które śpi na drzewie i je eukaliptus” da kontakt.</p>
-      </div>`;
+      <button class="back" id="rulesback">← Wróć</button>
+      <h1>${esc(name)}</h1>
+      <p class="sub">Zasady krok po kroku</p>
+      ${window.RULES[key]}
+      <button class="btn ghost" id="rulesback2">Rozumiem, wracam</button>`;
   }
+  const rulesBtn = (g) => `<button class="btn ghost" data-rules="${g}">📖 Jak grać? Pełne zasady</button>`;
 
   // ---------- widoki w pokoju ----------
   const isHost = () => state && state.hostId === me;
   const nameOf = (id) => { const p = state.players.find((x) => x.id === id); return p ? p.name : '?'; };
 
   function header() {
-    return `<div class="row" style="align-items:center"><div><b>${esc(GAMES[state.settings.game].name)}</b><div style="color:var(--mut);font-size:13px">Pokój ${esc(state.code)}${state.round ? ' · runda ' + state.round : ''}</div></div>${isHost() && state.phase !== 'lobby' ? '<button class="back" style="flex:none" id="hlobby">Lobby</button>' : ''}<button class="back" style="flex:none" id="leave">Wyjdź</button></div>`;
+    return `<div class="row" style="align-items:center"><div><b>${esc(GAMES[state.settings.game].name)}</b><div style="color:var(--mut);font-size:13px">Pokój ${esc(state.code)}${state.round ? ' · runda ' + state.round : ''}</div></div>${isHost() && state.phase !== 'lobby' ? '<button class="back" style="flex:none" id="hlobby">Lobby</button>' : ''}<button class="back" style="flex:none" data-rules="${state.settings.game}">📖 Zasady</button><button class="back" style="flex:none" id="leave">Wyjdź</button></div>`;
   }
 
   function playersList(opts) {
@@ -470,10 +453,12 @@
     const active = document.activeElement;
     if (active && active.tagName === 'INPUT' && !state) return; // nie psuj pisania
     let html;
-    if (state) {
+    if (rulesFor) {
+      html = rules();
+    } else if (state) {
       html = { lobby, play, vote: votePhase, result: resultPhase, night: wNight, day: wDay, wvote: wVote, wlynch: wLynch, wend: wEnd, show: showPhase }[state.phase]();
     } else {
-      html = { hub, join, rules }[screen]();
+      html = { hub, join }[screen]();
     }
     $app.innerHTML = html;
     bind();
@@ -484,6 +469,13 @@
       screen = b.dataset.go; if (b.dataset.game) pickedGame = b.dataset.game; err = ''; render();
     }));
     const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
+    $app.querySelectorAll('[data-rules]').forEach((b) => b.addEventListener('click', () => {
+      const input = document.getElementById('name');
+      if (input && input.value.trim()) LS.set('pa_name', input.value.trim());
+      if (document.activeElement) document.activeElement.blur();
+      rulesScroll = window.scrollY; rulesFor = b.dataset.rules; render(); window.scrollTo(0, 0);
+    }));
+    for (const id of ['rulesback', 'rulesback2']) on(id, () => { rulesFor = null; render(); window.scrollTo(0, rulesScroll); });
     const nameVal = () => {
       const v = document.getElementById('name').value.trim();
       if (v) LS.set('pa_name', v);
