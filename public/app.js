@@ -427,6 +427,7 @@
 
   // ---------- Tajni agenci ----------
   let gsel = -1;
+  let full = false; // plansza na cały ekran
   function agentsView(s) {
     const TEAM = { r: 'Czerwoni', b: 'Niebiescy' };
     const myTeam = s.teams[me];
@@ -438,7 +439,16 @@
       const cls = s.colors[i] ? 'open c-' + s.colors[i] : (s.key ? 'key k-' + s.key[i] : '');
       return `<button class="ag ${cls} ${gsel === i ? 'pick' : ''}" ${can && !s.open[i] ? `data-gsel="${i}"` : ''}>${esc(w)}</button>`;
     }).join('');
+    if (full) {
+      const status = s.winner ? `<b class="t-${s.winner}">${TEAM[s.winner]} wygrywają!</b>` : `<b class="t-${s.turn}">Tura: ${TEAM[s.turn]}</b>`;
+      return `<div class="fs"><div class="fs-in">
+        <div class="fs-bar">${status}<span><b class="t-r">${s.left.r}</b> : <b class="t-b">${s.left.b}</b></span>
+          <span class="fs-act">${can && gsel >= 0 ? `<button class="fs-btn go" id="gopen">Odkryj: ${esc(s.words[gsel])}</button>` : ''}${can ? '<button class="fs-btn" id="gend">Koniec tury</button>' : ''}<button class="fs-btn" id="fsoff" aria-label="Zamknij pełny ekran">✕</button></span></div>
+        <div class="agrid">${board}</div>
+      </div></div>`;
+    }
     return `${header()}
+      <button class="btn ghost" id="fson">⛶ Plansza na cały ekran</button>
       ${s.winner ? `<div class="res"><h2>${TEAM[s.winner]} wygrywają!</h2><p>${esc(s.reason)}</p></div>` : `<h2 class="t-${s.turn}">Tura: ${TEAM[s.turn]}</h2>`}
       <div class="card"><div class="t-r"><b>Czerwoni (${s.left.r}):</b> ${roster('r')}</div><div class="t-b"><b>Niebiescy (${s.left.b}):</b> ${roster('b')}</div>
         ${!s.started && !s.winner && myTeam ? `<div class="row"><button class="btn ghost" id="gteam">Zmień drużynę</button>${s.caps[myTeam] === me ? '' : '<button class="btn ghost" id="gcap">Zostań kapitanem</button>'}</div>` : ''}</div>
@@ -448,10 +458,15 @@
       ${showFooter(null)}`;
   }
 
+  function leaveFullscreen() {
+    try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (e) { /* ignore */ }
+  }
+
   // ---------- render ----------
   function render() {
     const active = document.activeElement;
     if (active && active.tagName === 'INPUT' && !state) return; // nie psuj pisania
+    if (full && !(state && state.phase === 'show' && state.s && state.s.kind === 'agenci')) { full = false; leaveFullscreen(); }
     let html;
     if (rulesFor) {
       html = rules();
@@ -495,6 +510,12 @@
     each('acard', (v) => send({ t: 'acard', ok: v === '1' }));
     each('gsel', (i) => { gsel = Number(i); render(); });
     on('gopen', () => { if (gsel >= 0) send({ t: 'gopen', i: gsel }); gsel = -1; });
+    on('fson', () => {
+      full = true; render();
+      // iPhone nie ma pełnego ekranu w przeglądarce; wtedy wystarcza sama nakładka
+      try { const p = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); if (p) p.catch(() => {}); } catch (e) { /* ignore */ }
+    });
+    on('fsoff', () => { full = false; leaveFullscreen(); render(); });
     for (const t of ['asend', 'areject', 'aback', 'gend', 'gteam', 'gcap']) on(t, () => send({ t }));
     on('hlobby', () => send({ t: 'lobby' }));
     on('leave', () => { LS.del('pa_token'); LS.del('pa_code'); send({ t: 'leave' }); });

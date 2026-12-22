@@ -84,3 +84,17 @@ input.code{text-transform:uppercase;letter-spacing:8px;text-align:center;font-si
 .ag.c-r{background:#c33b40}.ag.c-b{background:#2563c9}.ag.c-n{background:#8a7a55}.ag.c-x{background:#000;border-color:#fff}
 .ag.open{opacity:.8}.ag.pick{border-color:var(--warn);background:#5a4a20}
 .t-r{color:#ff7b80}.t-b{color:#73a9ff}
+
+.fs{position:fixed;inset:0;z-index:8;background:var(--bg);overflow:hidden}
+.fs-in{display:flex;flex-direction:column;gap:6px;width:100%;height:100%;padding:max(6px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left))}
+.fs-bar{display:flex;align-items:center;gap:12px;font-size:15px;min-height:36px}
+.fs-act{margin-left:auto;display:flex;gap:6px;min-width:0}
+.fs-btn{border:0;border-radius:10px;background:var(--card2);color:var(--tx);font:inherit;font-size:14px;font-weight:700;padding:8px 12px;cursor:pointer;white-space:nowrap}
+.fs-btn.go{background:var(--acc);overflow:hidden;text-overflow:ellipsis}
+.fs .agrid{flex:1;min-height:0;margin:0;gap:6px;grid-template-rows:repeat(5,minmax(0,1fr))}
+.fs .ag{min-height:0;font-size:clamp(13px,4.4vmin,30px)}
+/* telefon trzymany pionowo: obracamy planszę, żeby karty były szerokie */
+@media (orientation:portrait) and (max-width:700px){
+  .fs-in{position:absolute;top:0;left:100vw;width:100vh;width:100dvh;height:100vw;transform-origin:top left;transform:rotate(90deg);
+    padding:max(6px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left)) max(6px,env(safe-area-inset-top))}
+}
