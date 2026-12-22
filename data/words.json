@@ -1,522 +1,134 @@
 [
- {
-  "cat": "Jedzenie",
-  "crew": "Pizza",
-  "imp": "Lasagne",
-  "hints": [
-   "ser",
-   "włoskie",
-   "pieczone"
-  ]
- },
- {
-  "cat": "Jedzenie",
-  "crew": "Pierogi",
-  "imp": "Kluski",
-  "hints": [
-   "babcia",
-   "ruskie",
-   "gotowane"
-  ]
- },
- {
-  "cat": "Jedzenie",
-  "crew": "Kebab",
-  "imp": "Burger",
-  "hints": [
-   "noc",
-   "sos",
-   "po imprezie"
-  ]
- },
- {
-  "cat": "Jedzenie",
-  "crew": "Czekolada",
-  "imp": "Karmel",
-  "hints": [
-   "słodkie",
-   "kakao",
-   "tabliczka"
-  ]
- },
- {
-  "cat": "Napoje",
-  "crew": "Kawa",
-  "imp": "Herbata",
-  "hints": [
-   "rano",
-   "kofeina",
-   "kubek"
-  ]
- },
- {
-  "cat": "Napoje",
-  "crew": "Piwo",
-  "imp": "Wino",
-  "hints": [
-   "pianka",
-   "impreza",
-   "chmiel"
-  ]
- },
- {
-  "cat": "Zwierzęta",
-  "crew": "Pies",
-  "imp": "Wilk",
-  "hints": [
-   "szczeka",
-   "spacer",
-   "smycz"
-  ]
- },
- {
-  "cat": "Zwierzęta",
-  "crew": "Kot",
-  "imp": "Ryś",
-  "hints": [
-   "mruczy",
-   "drapie",
-   "mleko"
-  ]
- },
- {
-  "cat": "Zwierzęta",
-  "crew": "Delfin",
-  "imp": "Rekin",
-  "hints": [
-   "morze",
-   "skacze",
-   "inteligentny"
-  ]
- },
- {
-  "cat": "Zwierzęta",
-  "crew": "Koń",
-  "imp": "Osioł",
-  "hints": [
-   "galop",
-   "stajnia",
-   "siodło"
-  ]
- },
- {
-  "cat": "Góry",
-  "crew": "Narty",
-  "imp": "Snowboard",
-  "hints": [
-   "śnieg",
-   "stok",
-   "kijki"
-  ]
- },
- {
-  "cat": "Góry",
-  "crew": "Schronisko",
-  "imp": "Hotel",
-  "hints": [
-   "nocleg",
-   "szlak",
-   "herbata"
-  ]
- },
- {
-  "cat": "Góry",
-  "crew": "Wyciąg",
-  "imp": "Kolejka linowa",
-  "hints": [
-   "kolejka",
-   "bilet",
-   "stok"
-  ]
- },
- {
-  "cat": "Góry",
-  "crew": "Lawina",
-  "imp": "Burza",
-  "hints": [
-   "śnieg",
-   "niebezpieczeństwo",
-   "zejście"
-  ]
- },
- {
-  "cat": "Miejsca",
-  "crew": "Plaża",
-  "imp": "Jezioro",
-  "hints": [
-   "piasek",
-   "ręcznik",
-   "lato"
-  ]
- },
- {
-  "cat": "Miejsca",
-  "crew": "Kino",
-  "imp": "Teatr",
-  "hints": [
-   "popcorn",
-   "ekran",
-   "ciemno"
-  ]
- },
- {
-  "cat": "Miejsca",
-  "crew": "Biblioteka",
-  "imp": "Księgarnia",
-  "hints": [
-   "cisza",
-   "książki",
-   "regał"
-  ]
- },
- {
-  "cat": "Miejsca",
-  "crew": "Lotnisko",
-  "imp": "Dworzec",
-  "hints": [
-   "walizka",
-   "odprawa",
-   "start"
-  ]
- },
- {
-  "cat": "Transport",
-  "crew": "Samolot",
-  "imp": "Helikopter",
-  "hints": [
-   "chmury",
-   "skrzydła",
-   "podróż"
-  ]
- },
- {
-  "cat": "Transport",
-  "crew": "Rower",
-  "imp": "Hulajnoga",
-  "hints": [
-   "pedały",
-   "kółka",
-   "trasa"
-  ]
- },
- {
-  "cat": "Transport",
-  "crew": "Tramwaj",
-  "imp": "Autobus",
-  "hints": [
-   "szyny",
-   "przystanek",
-   "bilet"
-  ]
- },
- {
-  "cat": "Technologia",
-  "crew": "Telefon",
-  "imp": "Tablet",
-  "hints": [
-   "ekran",
-   "ładowarka",
-   "dzwoni"
-  ]
- },
- {
-  "cat": "Technologia",
-  "crew": "Instagram",
-  "imp": "TikTok",
-  "hints": [
-   "zdjęcia",
-   "stories",
-   "lajki"
-  ]
- },
- {
-  "cat": "Technologia",
-  "crew": "Laptop",
-  "imp": "Komputer stacjonarny",
-  "hints": [
-   "klawiatura",
-   "praca",
-   "bateria"
-  ]
- },
- {
-  "cat": "Dom",
-  "crew": "Lodówka",
-  "imp": "Zamrażarka",
-  "hints": [
-   "zimno",
-   "jedzenie",
-   "światło"
-  ]
- },
- {
-  "cat": "Dom",
-  "crew": "Kanapa",
-  "imp": "Fotel",
-  "hints": [
-   "wygodna",
-   "film",
-   "leżenie"
-  ]
- },
- {
-  "cat": "Dom",
-  "crew": "Prysznic",
-  "imp": "Wanna",
-  "hints": [
-   "woda",
-   "rano",
-   "para"
-  ]
- },
- {
-  "cat": "Szkoła",
-  "crew": "Egzamin",
-  "imp": "Kolokwium",
-  "hints": [
-   "stres",
-   "ocena",
-   "nauka"
-  ]
- },
- {
-  "cat": "Szkoła",
-  "crew": "Wykład",
-  "imp": "Ćwiczenia",
-  "hints": [
-   "notatki",
-   "sala",
-   "prowadzący"
-  ]
- },
- {
-  "cat": "Sport",
-  "crew": "Piłka nożna",
-  "imp": "Futsal",
-  "hints": [
-   "bramka",
-   "kibice",
-   "mecz"
-  ]
- },
- {
-  "cat": "Sport",
-  "crew": "Tenis",
-  "imp": "Squash",
-  "hints": [
-   "rakieta",
-   "siatka",
-   "kort"
-  ]
- },
- {
-  "cat": "Sport",
-  "crew": "Siłownia",
-  "imp": "Basen",
-  "hints": [
-   "ciężary",
-   "karnet",
-   "pot"
-  ]
- },
- {
-  "cat": "Muzyka",
-  "crew": "Gitara",
-  "imp": "Ukulele",
-  "hints": [
-   "struny",
-   "akord",
-   "koncert"
-  ]
- },
- {
-  "cat": "Muzyka",
-  "crew": "Koncert",
-  "imp": "Festiwal",
-  "hints": [
-   "scena",
-   "tłum",
-   "bilet"
-  ]
- },
- {
-  "cat": "Muzyka",
-  "crew": "Rap",
-  "imp": "Pop",
-  "hints": [
-   "rym",
-   "bit",
-   "mikrofon"
-  ]
- },
- {
-  "cat": "Ubrania",
-  "crew": "Kurtka",
-  "imp": "Płaszcz",
-  "hints": [
-   "zimno",
-   "zamek",
-   "kaptur"
-  ]
- },
- {
-  "cat": "Ubrania",
-  "crew": "Trampki",
-  "imp": "Buty sportowe",
-  "hints": [
-   "sznurówki",
-   "podeszwa",
-   "wygoda"
-  ]
- },
- {
-  "cat": "Ubrania",
-  "crew": "Czapka",
-  "imp": "Kapelusz",
-  "hints": [
-   "głowa",
-   "zimno",
-   "daszek"
-  ]
- },
- {
-  "cat": "Pory roku",
-  "crew": "Zima",
-  "imp": "Jesień",
-  "hints": [
-   "śnieg",
-   "mróz",
-   "święta"
-  ]
- },
- {
-  "cat": "Pory roku",
-  "crew": "Lato",
-  "imp": "Wiosna",
-  "hints": [
-   "upał",
-   "wakacje",
-   "słońce"
-  ]
- },
- {
-  "cat": "Święta",
-  "crew": "Choinka",
-  "imp": "Mikołaj",
-  "hints": [
-   "światełka",
-   "bombki",
-   "grudzień"
-  ]
- },
- {
-  "cat": "Święta",
-  "crew": "Sylwester",
-  "imp": "Walentynki",
-  "hints": [
-   "fajerwerki",
-   "północ",
-   "szampan"
-  ]
- },
- {
-  "cat": "Praca",
-  "crew": "Szef",
-  "imp": "Kierownik",
-  "hints": [
-   "biuro",
-   "decyzje",
-   "spotkanie"
-  ]
- },
- {
-  "cat": "Praca",
-  "crew": "Wypłata",
-  "imp": "Premia",
-  "hints": [
-   "przelew",
-   "koniec miesiąca",
-   "pieniądze"
-  ]
- },
- {
-  "cat": "Filmy",
-  "crew": "Horror",
-  "imp": "Thriller",
-  "hints": [
-   "strach",
-   "krzyk",
-   "noc"
-  ]
- },
- {
-  "cat": "Filmy",
-  "crew": "Komedia",
-  "imp": "Dramat",
-  "hints": [
-   "śmiech",
-   "żart",
-   "wieczór"
-  ]
- },
- {
-  "cat": "Natura",
-  "crew": "Las",
-  "imp": "Park",
-  "hints": [
-   "drzewa",
-   "grzyby",
-   "spacer"
-  ]
- },
- {
-  "cat": "Natura",
-  "crew": "Rzeka",
-  "imp": "Strumień",
-  "hints": [
-   "woda",
-   "most",
-   "nurt"
-  ]
- },
- {
-  "cat": "Natura",
-  "crew": "Słońce",
-  "imp": "Księżyc",
-  "hints": [
-   "światło",
-   "ciepło",
-   "niebo"
-  ]
- },
- {
-  "cat": "Podróże",
-  "crew": "Namiot",
-  "imp": "Kamper",
-  "hints": [
-   "śpiwór",
-   "biwak",
-   "zamek"
-  ]
- },
- {
-  "cat": "Podróże",
-  "crew": "Paszport",
-  "imp": "Dowód osobisty",
-  "hints": [
-   "granica",
-   "zdjęcie",
-   "pieczątka"
-  ]
- },
- {
-  "cat": "Podróże",
-  "crew": "Hostel",
-  "imp": "Hotel",
-  "hints": [
-   "piętrowe łóżka",
-   "tanio",
-   "podróżnicy"
-  ]
- }
+ {"cat": "Jedzenie", "crew": "Pizza", "imp": "Lasagne", "hints": ["ser", "włoskie", "pieczone"]},
+ {"cat": "Jedzenie", "crew": "Pierogi", "imp": "Kluski", "hints": ["babcia", "ruskie", "gotowane"]},
+ {"cat": "Jedzenie", "crew": "Kebab", "imp": "Burger", "hints": ["noc", "sos", "po imprezie"]},
+ {"cat": "Jedzenie", "crew": "Czekolada", "imp": "Karmel", "hints": ["słodkie", "kakao", "tabliczka"]},
+ {"cat": "Napoje", "crew": "Kawa", "imp": "Herbata", "hints": ["rano", "kofeina", "kubek"]},
+ {"cat": "Napoje", "crew": "Piwo", "imp": "Wino", "hints": ["pianka", "impreza", "chmiel"]},
+ {"cat": "Zwierzęta", "crew": "Pies", "imp": "Wilk", "hints": ["szczeka", "spacer", "smycz"]},
+ {"cat": "Zwierzęta", "crew": "Kot", "imp": "Ryś", "hints": ["mruczy", "drapie", "mleko"]},
+ {"cat": "Zwierzęta", "crew": "Delfin", "imp": "Rekin", "hints": ["morze", "skacze", "inteligentny"]},
+ {"cat": "Zwierzęta", "crew": "Koń", "imp": "Osioł", "hints": ["galop", "stajnia", "siodło"]},
+ {"cat": "Góry", "crew": "Narty", "imp": "Snowboard", "hints": ["śnieg", "stok", "kijki"]},
+ {"cat": "Góry", "crew": "Schronisko", "imp": "Hotel", "hints": ["nocleg", "szlak", "herbata"]},
+ {"cat": "Góry", "crew": "Wyciąg", "imp": "Kolejka linowa", "hints": ["kolejka", "bilet", "stok"]},
+ {"cat": "Góry", "crew": "Lawina", "imp": "Burza", "hints": ["śnieg", "niebezpieczeństwo", "zejście"]},
+ {"cat": "Miejsca", "crew": "Plaża", "imp": "Jezioro", "hints": ["piasek", "ręcznik", "lato"]},
+ {"cat": "Miejsca", "crew": "Kino", "imp": "Teatr", "hints": ["popcorn", "ekran", "ciemno"]},
+ {"cat": "Miejsca", "crew": "Biblioteka", "imp": "Księgarnia", "hints": ["cisza", "książki", "regał"]},
+ {"cat": "Miejsca", "crew": "Lotnisko", "imp": "Dworzec", "hints": ["walizka", "odprawa", "start"]},
+ {"cat": "Transport", "crew": "Samolot", "imp": "Helikopter", "hints": ["chmury", "skrzydła", "podróż"]},
+ {"cat": "Transport", "crew": "Rower", "imp": "Hulajnoga", "hints": ["pedały", "kółka", "trasa"]},
+ {"cat": "Transport", "crew": "Tramwaj", "imp": "Autobus", "hints": ["szyny", "przystanek", "bilet"]},
+ {"cat": "Technologia", "crew": "Telefon", "imp": "Tablet", "hints": ["ekran", "ładowarka", "dzwoni"]},
+ {"cat": "Technologia", "crew": "Instagram", "imp": "TikTok", "hints": ["zdjęcia", "stories", "lajki"]},
+ {"cat": "Technologia", "crew": "Laptop", "imp": "Komputer stacjonarny", "hints": ["klawiatura", "praca", "bateria"]},
+ {"cat": "Dom", "crew": "Lodówka", "imp": "Zamrażarka", "hints": ["zimno", "jedzenie", "światło"]},
+ {"cat": "Dom", "crew": "Kanapa", "imp": "Fotel", "hints": ["wygodna", "film", "leżenie"]},
+ {"cat": "Dom", "crew": "Prysznic", "imp": "Wanna", "hints": ["woda", "rano", "para"]},
+ {"cat": "Szkoła", "crew": "Egzamin", "imp": "Kolokwium", "hints": ["stres", "ocena", "nauka"]},
+ {"cat": "Szkoła", "crew": "Wykład", "imp": "Ćwiczenia", "hints": ["notatki", "sala", "prowadzący"]},
+ {"cat": "Sport", "crew": "Piłka nożna", "imp": "Futsal", "hints": ["bramka", "kibice", "mecz"]},
+ {"cat": "Sport", "crew": "Tenis", "imp": "Squash", "hints": ["rakieta", "siatka", "kort"]},
+ {"cat": "Sport", "crew": "Siłownia", "imp": "Basen", "hints": ["ciężary", "karnet", "pot"]},
+ {"cat": "Muzyka", "crew": "Gitara", "imp": "Ukulele", "hints": ["struny", "akord", "koncert"]},
+ {"cat": "Muzyka", "crew": "Koncert", "imp": "Festiwal", "hints": ["scena", "tłum", "bilet"]},
+ {"cat": "Muzyka", "crew": "Rap", "imp": "Pop", "hints": ["rym", "bit", "mikrofon"]},
+ {"cat": "Ubrania", "crew": "Kurtka", "imp": "Płaszcz", "hints": ["zimno", "zamek", "kaptur"]},
+ {"cat": "Ubrania", "crew": "Trampki", "imp": "Buty sportowe", "hints": ["sznurówki", "podeszwa", "wygoda"]},
+ {"cat": "Ubrania", "crew": "Czapka", "imp": "Kapelusz", "hints": ["głowa", "zimno", "daszek"]},
+ {"cat": "Pory roku", "crew": "Zima", "imp": "Jesień", "hints": ["śnieg", "mróz", "święta"]},
+ {"cat": "Pory roku", "crew": "Lato", "imp": "Wiosna", "hints": ["upał", "wakacje", "słońce"]},
+ {"cat": "Święta", "crew": "Choinka", "imp": "Mikołaj", "hints": ["światełka", "bombki", "grudzień"]},
+ {"cat": "Święta", "crew": "Sylwester", "imp": "Walentynki", "hints": ["fajerwerki", "północ", "szampan"]},
+ {"cat": "Praca", "crew": "Szef", "imp": "Kierownik", "hints": ["biuro", "decyzje", "spotkanie"]},
+ {"cat": "Praca", "crew": "Wypłata", "imp": "Premia", "hints": ["przelew", "koniec miesiąca", "pieniądze"]},
+ {"cat": "Filmy", "crew": "Horror", "imp": "Thriller", "hints": ["strach", "krzyk", "noc"]},
+ {"cat": "Filmy", "crew": "Komedia", "imp": "Dramat", "hints": ["śmiech", "żart", "wieczór"]},
+ {"cat": "Natura", "crew": "Las", "imp": "Park", "hints": ["drzewa", "grzyby", "spacer"]},
+ {"cat": "Natura", "crew": "Rzeka", "imp": "Strumień", "hints": ["woda", "most", "nurt"]},
+ {"cat": "Natura", "crew": "Słońce", "imp": "Księżyc", "hints": ["światło", "ciepło", "niebo"]},
+ {"cat": "Podróże", "crew": "Namiot", "imp": "Kamper", "hints": ["śpiwór", "biwak", "zamek"]},
+ {"cat": "Podróże", "crew": "Paszport", "imp": "Dowód osobisty", "hints": ["granica", "zdjęcie", "pieczątka"]},
+ {"cat": "Podróże", "crew": "Hostel", "imp": "Hotel", "hints": ["piętrowe łóżka", "tanio", "podróżnicy"]},
+ {"cat": "Jedzenie", "crew": "Ramen", "imp": "Pho", "hints": ["makaron", "wywar", "pałeczki"]},
+ {"cat": "Jedzenie", "crew": "Burger", "imp": "Wrap", "hints": ["bułka", "mięso", "frytki"]},
+ {"cat": "Jedzenie", "crew": "Croissant", "imp": "Pączek", "hints": ["śniadanie", "cukiernia", "masło"]},
+ {"cat": "Jedzenie", "crew": "Sushi", "imp": "Poke bowl", "hints": ["ryż", "łosoś", "sojowy"]},
+ {"cat": "Jedzenie", "crew": "Tacos", "imp": "Quesadilla", "hints": ["kukurydza", "limonka", "ostre"]},
+ {"cat": "Jedzenie", "crew": "Naleśniki", "imp": "Racuchy", "hints": ["patelnia", "dżem", "cukier"]},
+ {"cat": "Jedzenie", "crew": "Frytki", "imp": "Talarki", "hints": ["ziemniak", "sól", "tłuszcz"]},
+ {"cat": "Jedzenie", "crew": "Hot-dog", "imp": "Panini", "hints": ["kiosk", "musztarda", "przekąska"]},
+ {"cat": "Jedzenie", "crew": "Lasagne", "imp": "Cannelloni", "hints": ["sos", "zapiekane", "włoskie"]},
+ {"cat": "Jedzenie", "crew": "Hummus", "imp": "Guacamole", "hints": ["dip", "miska", "przekąska"]},
+ {"cat": "Jedzenie", "crew": "Gofry", "imp": "Churros", "hints": ["cukier", "deser", "spacer"]},
+ {"cat": "Jedzenie", "crew": "Zupa pomidorowa", "imp": "Krem z dyni", "hints": ["łyżka", "talerz", "grzanki"]},
+ {"cat": "Napoje", "crew": "Espresso", "imp": "Americano", "hints": ["kofeina", "crema", "włoskie"]},
+ {"cat": "Napoje", "crew": "Matcha", "imp": "Zielona herbata", "hints": ["proszek", "trzepaczka", "antyoksydanty"]},
+ {"cat": "Napoje", "crew": "Cydr", "imp": "Piwo", "hints": ["puszka", "chmiel", "orzeźwienie"]},
+ {"cat": "Napoje", "crew": "Lemoniada", "imp": "Ice tea", "hints": ["lód", "cytryna", "lato"]},
+ {"cat": "Napoje", "crew": "Kakao", "imp": "Czekolada na gorąco", "hints": ["pianki", "kubek", "zima"]},
+ {"cat": "Napoje", "crew": "Gin z tonikiem", "imp": "Aperol spritz", "hints": ["lód", "pomarańcza", "bar"]},
+ {"cat": "Napoje", "crew": "Energetyk", "imp": "Kawa mrożona", "hints": ["sesja", "pobudzenie", "cukier"]},
+ {"cat": "Napoje", "crew": "Wino", "imp": "Grzaniec", "hints": ["korek", "przyprawy", "wieczór"]},
+ {"cat": "Napoje", "crew": "Koktajl", "imp": "Smoothie", "hints": ["blender", "słomka", "owoce"]},
+ {"cat": "Napoje", "crew": "Woda gazowana", "imp": "Tonik", "hints": ["bąbelki", "szkło", "butelka"]},
+ {"cat": "Napoje", "crew": "Kompot", "imp": "Sok", "hints": ["dzbanek", "owoce", "obiad"]},
+ {"cat": "Napoje", "crew": "Kefir", "imp": "Maślanka", "hints": ["nabiał", "butelka", "śniadanie"]},
+ {"cat": "Napoje", "crew": "Cappuccino", "imp": "Latte", "hints": ["mleko", "pianka", "kawiarnia"]},
+ {"cat": "Napoje", "crew": "Yerba mate", "imp": "Czarna herbata", "hints": ["napar", "kubek", "skupienie"]},
+ {"cat": "Napoje", "crew": "Mojito", "imp": "Caipirinha", "hints": ["mięta", "limonka", "szklanka"]},
+ {"cat": "Studia", "crew": "Dziekanat", "imp": "Sekretariat", "hints": ["pieczątka", "kolejka", "wniosek"]},
+ {"cat": "Studia", "crew": "Akademik", "imp": "Stancja", "hints": ["współlokator", "kuchnia", "czynsz"]},
+ {"cat": "Studia", "crew": "Ściąga", "imp": "Konspekt", "hints": ["mały druk", "stół", "ryzyko"]},
+ {"cat": "Studia", "crew": "Prezentacja", "imp": "Referat", "hints": ["projektor", "slajdy", "stoper"]},
+ {"cat": "Studia", "crew": "Stypendium", "imp": "Grant", "hints": ["średnia", "przelew", "wniosek"]},
+ {"cat": "Studia", "crew": "Projekt", "imp": "Praca zaliczeniowa", "hints": ["deadline", "grupa", "plik"]},
+ {"cat": "Studia", "crew": "Poprawka", "imp": "Warunek", "hints": ["wrzesień", "punkty", "nerwy"]},
+ {"cat": "Studia", "crew": "Indeks", "imp": "Legitymacja", "hints": ["wpis", "ulga", "uczelniany"]},
+ {"cat": "Studia", "crew": "Laboratorium", "imp": "Ćwiczenia", "hints": ["stanowisko", "sprawozdanie", "sala"]},
+ {"cat": "Imprezy", "crew": "Domówka", "imp": "Klub", "hints": ["muzyka", "szklanki", "noc"]},
+ {"cat": "Imprezy", "crew": "DJ", "imp": "Wodzirej", "hints": ["konsoleta", "bit", "mikrofon"]},
+ {"cat": "Imprezy", "crew": "Szatnia", "imp": "Przechowalnia", "hints": ["numerek", "kurtka", "kolejka"]},
+ {"cat": "Imprezy", "crew": "Opaska", "imp": "Bilet", "hints": ["wejście", "nadgarstek", "ochrona"]},
+ {"cat": "Imprezy", "crew": "Parkiet", "imp": "Scena", "hints": ["światła", "tłum", "buty"]},
+ {"cat": "Imprezy", "crew": "Karaoke", "imp": "Koncert", "hints": ["refren", "tekst", "ekran"]},
+ {"cat": "Imprezy", "crew": "Barman", "imp": "Kelner", "hints": ["szejker", "napiwek", "lód"]},
+ {"cat": "Imprezy", "crew": "Kac", "imp": "Odwodnienie", "hints": ["woda", "poranek", "cisza"]},
+ {"cat": "Imprezy", "crew": "Konfetti", "imp": "Balony", "hints": ["sufit", "sprzątanie", "huk"]},
+ {"cat": "Imprezy", "crew": "Playlista", "imp": "Set", "hints": ["przejścia", "głośniki", "kolejka"]},
+ {"cat": "Technologia", "crew": "Słuchawki", "imp": "Głośnik", "hints": ["bluetooth", "bas", "muzyka"]},
+ {"cat": "Technologia", "crew": "Powerbank", "imp": "Ładowarka", "hints": ["kabel", "procenty", "plecak"]},
+ {"cat": "Technologia", "crew": "Smartwatch", "imp": "Opaska fitness", "hints": ["kroki", "powiadomienia", "tętno"]},
+ {"cat": "Technologia", "crew": "Router", "imp": "Modem", "hints": ["hasło", "zasięg", "diody"]},
+ {"cat": "Technologia", "crew": "Chmura", "imp": "Dysk zewnętrzny", "hints": ["kopia", "pliki", "synchronizacja"]},
+ {"cat": "Technologia", "crew": "Podcast", "imp": "Audiobook", "hints": ["odcinek", "głos", "droga"]},
+ {"cat": "Technologia", "crew": "Klawiatura", "imp": "Myszka", "hints": ["przyciski", "biurko", "skróty"]},
+ {"cat": "Technologia", "crew": "Aparat", "imp": "Smartfon", "hints": ["obiektyw", "kadr", "lampa"]},
+ {"cat": "Technologia", "crew": "Czytnik", "imp": "Tablet", "hints": ["strony", "podświetlenie", "podróż"]},
+ {"cat": "Technologia", "crew": "Projektor", "imp": "Telewizor", "hints": ["ściana", "obraz", "pilot"]},
+ {"cat": "Technologia", "crew": "Mikrofon", "imp": "Dyktafon", "hints": ["nagranie", "szum", "statyw"]},
+ {"cat": "Podróże", "crew": "Pociąg", "imp": "Autobus", "hints": ["okno", "bilet", "rozkład"]},
+ {"cat": "Podróże", "crew": "Plecak", "imp": "Walizka", "hints": ["kółka", "bagaż", "limit"]},
+ {"cat": "Podróże", "crew": "Prom", "imp": "Jacht", "hints": ["pokład", "fale", "port"]},
+ {"cat": "Podróże", "crew": "Mapa", "imp": "Nawigacja", "hints": ["trasa", "pinezka", "kierunek"]},
+ {"cat": "Podróże", "crew": "Waluta", "imp": "Kantor", "hints": ["kurs", "banknoty", "prowizja"]},
+ {"cat": "Podróże", "crew": "Pamiątka", "imp": "Pocztówka", "hints": ["magnes", "kiosk", "podróż"]},
+ {"cat": "Podróże", "crew": "Przewodnik", "imp": "Audio-przewodnik", "hints": ["zabytki", "trasa", "słuchawki"]},
+ {"cat": "Kultura", "crew": "Serial", "imp": "Miniserial", "hints": ["odcinki", "napisy", "wieczór"]},
+ {"cat": "Kultura", "crew": "Komiks", "imp": "Manga", "hints": ["kadry", "dymki", "tom"]},
+ {"cat": "Kultura", "crew": "Teatr", "imp": "Opera", "hints": ["kurtyna", "balkon", "program"]},
+ {"cat": "Kultura", "crew": "Muzeum", "imp": "Galeria", "hints": ["eksponat", "bilety", "cisza"]},
+ {"cat": "Kultura", "crew": "Winyl", "imp": "Płyta CD", "hints": ["okładka", "igła", "kolekcja"]},
+ {"cat": "Kultura", "crew": "Recenzja", "imp": "Felieton", "hints": ["gwiazdki", "opinia", "tekst"]},
+ {"cat": "Kultura", "crew": "Stand-up", "imp": "Kabaret", "hints": ["mikrofon", "puenta", "scena"]},
+ {"cat": "Kultura", "crew": "Powieść", "imp": "Nowela", "hints": ["rozdziały", "fabuła", "okładka"]},
+ {"cat": "Kultura", "crew": "Wernisaż", "imp": "Premiera", "hints": ["zaproszenie", "kieliszek", "tłum"]},
+ {"cat": "Kultura", "crew": "Zwiastun", "imp": "Teaser", "hints": ["montaż", "sekundy", "zapowiedź"]},
+ {"cat": "Sport", "crew": "Bieganie", "imp": "Trucht", "hints": ["tempo", "buty", "park"]},
+ {"cat": "Sport", "crew": "Joga", "imp": "Pilates", "hints": ["mata", "oddech", "rozciąganie"]},
+ {"cat": "Sport", "crew": "Koszykówka", "imp": "Siatkówka", "hints": ["hala", "punkty", "drużyna"]},
+ {"cat": "Sport", "crew": "Pływanie", "imp": "Nurkowanie", "hints": ["basen", "czepek", "woda"]},
+ {"cat": "Sport", "crew": "Szachy", "imp": "Warcaby", "hints": ["plansza", "ruch", "czas"]},
+ {"cat": "Sport", "crew": "Boks", "imp": "Kickboxing", "hints": ["rękawice", "ring", "runda"]}
 ]
