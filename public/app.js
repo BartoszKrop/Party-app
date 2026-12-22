@@ -84,7 +84,7 @@
   // ---------- widoki poza pokojem ----------
   const HUB = [
     ['pytania', '🕵️', 'Impostor: pytania'], ['slowa', '🔤', 'Impostor: słowa'], ['wilkolak', '🐺', 'Wilkołak'],
-    ['czarne', '🕯️', 'Czarne historie'], ['🔍', 'Detektyw'], ['kalambury', '🎭', 'Kalambury'],
+    ['czarne', '🕯️', 'Czarne historie'], ['kalambury', '🎭', 'Kalambury'],
     ['ranking', '📊', 'Ranking'], ['stol', '🛡️', 'Okrągły Stół'], ['agenci', '🕶️', 'Tajni agenci'],
   ];
   function hub() {
@@ -378,7 +378,6 @@
     if (s.kind === 'ranking') return rankingView(s);
     if (s.kind === 'stol') return tableView(s);
     if (s.kind === 'agenci') return agentsView(s);
-    if (s.kind === 'detektyw') return detectiveView(s);
     return '';
   }
   function rankingView(s) {
@@ -400,24 +399,6 @@
       <div class="card"><div class="lbl">Czyj ranking</div><div style="font-size:22px;font-weight:800">${esc(nameOf(s.rankerId))}${mine ? ' (ty)' : ''}</div><p>${esc(s.title)}</p></div>
       ${body}${showFooter(s.rankerId)}`;
   }
-  function detectiveView(s) {
-    const c = s.card;
-    let card = '';
-    if (c) {
-      const html = c.role === 'morderca'
-        ? `<div class="big">🔪 Jesteś MORDERCĄ</div><div style="font-size:15px;color:var(--mut)">Jesteś ${esc(c.character)}. O ${esc(s.time)} zabiłeś ${esc(s.victim)} w miejscu: <b>${esc(c.room)}</b>. Byłeś tam sam.</div><div class="hint">Twoje kłamstwo: byłeś w <b>${esc(c.fakeRoom)}</b> i widziałeś tam: ${c.fakeSeen.length ? c.fakeSeen.map(esc).join(', ') : 'nikogo'}. Kłam przekonująco.</div>`
-        : `<div class="big">${esc(c.character)}</div><div style="font-size:15px;color:var(--mut)">O ${esc(s.time)} byłeś w miejscu: <b>${esc(c.room)}</b>.<br>Widziałeś tam: ${c.seen.length ? c.seen.map(esc).join(', ') : '<b>nikogo</b>'}.</div><div class="hint">Mówisz prawdę. Szukaj niespójności w cudzych alibi.</div>`;
-      card = secretBox('Twoja karta', html);
-    }
-    return `${header()}
-      <div class="card"><b>${esc(s.name)}</b><p>${esc(s.intro)}</p><p><b>Ofiara:</b> ${esc(s.victim)}<br><b>Miejsce zbrodni:</b> ${esc(s.murderRoom)}<br><b>Godzina:</b> ${esc(s.time)}<br><b>Inne miejsca:</b> ${s.rooms.map(esc).join(', ')}</p></div>
-      ${card}
-      <div class="card"><b>Kto jest kim</b><ul class="players">${s.cast.map((x) => `<li><span class="pn">${esc(nameOf(x.id))}${x.id === me ? ' <small>(ty)</small>' : ''}</span><span>${esc(x.character)}${s.murdererId === x.id ? '<span class="pill">MORDERCA</span>' : ''}</span></li>`).join('')}</ul></div>
-      <p style="text-align:center">Mówcie na głos, gdzie byliście i kogo widzieliście. Jedna osoba kłamie.</p>
-      ${isHost() && !s.revealed ? '<button class="btn red" id="sreveal">Ujawnij mordercę</button>' : ''}
-      ${showFooter(null)}`;
-  }
-
   // ---------- Okrągły Stół ----------
   const KNIGHT = {
     merlin: ['🧙', 'Merlin', 'Znasz złych. Pomagaj tak, żeby zabójca cię nie rozpoznał.', 'Źli'],

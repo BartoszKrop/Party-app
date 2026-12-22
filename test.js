@@ -192,25 +192,6 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   ranker.send({ t: 'rconfirm' }); ranker.send({ t: 'sreveal' }); await wait(80);
   assert(live.every((c) => c.state.s.order), 'wszyscy widza po pokazaniu');
 
-  // detektyw: spojne alibi, morderca wykrywalny
-  await startGame('detektyw');
-  const cards = live.map((c) => c.state.s.card);
-  assert.strictEqual(cards.filter((x) => x.role === 'morderca').length, 1, 'jeden morderca');
-  assert(live.every((c) => c.state.s.murdererId === undefined), 'morderca ukryty');
-  const murd = cards.find((x) => x.role === 'morderca');
-  const murdC = murd.character;
-  const innocents = cards.filter((x) => x.role === 'niewinny');
-  assert(innocents.every((x) => x.room !== murd.room), 'niewinni nie byli na miejscu zbrodni');
-  assert(innocents.every((x) => !x.seen.includes(murdC)), 'nikt niewinny nie widzial mordercy');
-  const friend = innocents.find((x) => x.character === murd.fakeSeen[0]);
-  assert(friend && friend.room === murd.fakeRoom, 'falszywy swiadek faktycznie byl w tym pokoju');
-  assert(!friend.seen.includes(murdC), 'swiadek zaprzeczy alibi mordercy');
-  assert.strictEqual(new Set(host.state.s.cast.map((x) => x.character)).size, 6, 'unikalne postacie');
-  live[1].send({ t: 'sreveal' }); await wait(50);
-  assert(live[1].state.s.murdererId === undefined, 'nie-host nie ujawnia');
-  host.send({ t: 'sreveal' }); await wait(60);
-  assert(host.state.s.murdererId, 'host ujawnia mordercę');
-
   // --- Okragly Stol: 6 graczy ---
   await startGame('stol');
   const st = () => host.state.s;
@@ -259,7 +240,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // --- samotny gracz: kazda gra da sie wystartowac ---
   const solo = client(port); await solo.open;
   solo.send({ t: 'create', name: 'Solo' }); await wait(80);
-  for (const g of ['pytania', 'slowa', 'wilkolak', 'czarne', 'detektyw', 'kalambury', 'ranking', 'stol', 'agenci']) {
+  for (const g of ['pytania', 'slowa', 'wilkolak', 'czarne', 'kalambury', 'ranking', 'stol', 'agenci']) {
     solo.send({ t: 'lobby' }); await wait(40);
     solo.send({ t: 'settings', game: g }); await wait(40);
     solo.send({ t: 'start' }); await wait(80);

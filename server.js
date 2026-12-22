@@ -327,7 +327,7 @@ function wolfView(room, me, v) {
   return v;
 }
 
-// ---------- Narzedzia narratora (czarne, detektyw, kalambury, ranking) ----------
+// ---------- Narzedzia narratora (czarne, kalambury, ranking) ----------
 const SHOW_MIN = { czarne: 1, kalambury: 1, ranking: 1, stol: 1, agenci: 1 };
 const isShow = (g) => Object.prototype.hasOwnProperty.call(SHOW_MIN, g);
 function minFor(game) {

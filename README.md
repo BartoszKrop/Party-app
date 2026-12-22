@@ -6,7 +6,6 @@ Mini hubik gier imprezowych, każdy gra na swoim telefonie.
 - **Impostor: słowa** – impostor ma inne słowo niż reszta; w 1. rundzie dostaje skojarzenie do powiedzenia.
 - **Wilkołak** – telefon jako narrator: wilkołaki, wieśniacy, widząca, lekarz; noc, dzień, głosowanie.
 - **Czarne historie** – jedna osoba zna rozwiązanie zagadki, reszta pyta na „tak/nie”.
-- **Detektyw** – każdy ma kartę z alibi, jeden jest mordercą i kłamie. Host ujawnia mordercę.
 - **Kalambury** – hasło widzi tylko pokazujący, kolejka rotuje, jest 60-sekundowy odliczacz.
 - **Ranking** – jedna osoba układa ranking po cichu (może zmieniać, zatwierdza, pokazuje), reszta zgaduje.
 - **Okrągły Stół** – ukryte role (Merlin, Parsifal, Zabójca, Morgana), misje i sabotaż, 5–10 osób. Głosowanie na skład na głos.
@@ -29,5 +28,4 @@ Darmowy plan usypia po bezczynności, pierwsze wejście może trwać ok. pół m
 - `data/riddles.json`: `{ "riddle", "solution" }`
 - `data/kalambury.json`: `{ "cat", "w": [hasła] }`
 - `data/rankings.json`: `{ "title", "items": [5 rzeczy] }`
-- `data/detective.json`: motyw sprawy (pokoje, postacie)
 - `data/words.json`: `{ "cat", "crew", "imp", "hints": [3 skojarzenia] }`
