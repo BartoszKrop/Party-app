@@ -1,4 +1,4 @@
-# Party-app
+# Gierki imprezowe
 
 Mini hubik gier imprezowych, każdy gra na swoim telefonie.
 

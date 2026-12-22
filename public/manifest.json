@@ -1,6 +1,6 @@
 {
-  "name": "Party-app",
-  "short_name": "Party-app",
+  "name": "Gierki imprezowe",
+  "short_name": "Gierki imprezowe",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#14121f",

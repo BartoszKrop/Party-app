@@ -91,7 +91,7 @@
   ];
   function hub() {
     return `
-      <h1>🎉 Party-app</h1>
+      <h1>🎉 Gierki imprezowe</h1>
       <p class="sub">Gry na imprezę. Każdy gra na swoim telefonie.</p>
       <div class="grid2">
         ${HUB.map(([g, ico, name]) => `<button class="gt" data-go="join" data-game="${g}"><span class="ic">${ico}</span><b>${esc(name)}</b><span>${esc(GAMES[g].desc)}</span></button>`).join('')}
