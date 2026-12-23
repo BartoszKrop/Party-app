@@ -12,6 +12,11 @@ Mini hubik gier imprezowych, każdy gra na swoim telefonie.
 - **Tajni agenci** – dwie drużyny, plansza 25 słów, kapitanowie widzą klucz. Od 4 osób.
 - **Kontakt** – tylko zasady (strona w aplikacji).
 
+Rundowe (logika w `party.js`, widok w `public/partyui.js`):
+- **Na jednej fali** – ukryty punkt na skali i jedno skojarzenie (`data/fala.json`: `[lewy, prawy]`).
+- **Milion, ale…** – milion albo 10/10 z haczykiem (`data/milion.json`: `{ "milion": [], "dycha": [] }`).
+- **Dokończ zdanie** – czerwone zdania z luką `____`, białe odpowiedzi w mianowniku (`data/zdania.json`: `{ "zdania": [], "odpowiedzi": [] }`).
+
 Karciane (logika w `cards.js`, widok w `public/cardsui.js`, każdy widzi tylko swoje karty):
 - **Makao** (do 8), **Pan** (2–4), **Kent** (4–10, w parach), **Oszust** (do 8), **Dureń** (2–6), **Piotruś** (do 8).
 

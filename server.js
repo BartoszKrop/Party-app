@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 
 const cards = require('./cards');
+const party = require('./party');
 
 const PORT = process.env.PORT || 3000;
 const QUESTIONS = require('./data/questions.json');
@@ -90,6 +91,7 @@ function awardShow(room) {
   if (!s || s.awarded) return;
   let r = null;
   if (cards.CARD_GAMES.includes(s.kind)) { if (s.over) r = cards.result(s); }
+  else if (party.PARTY_GAMES.includes(s.kind)) { if (s.over) r = party.result(s); }
   else if (s.kind === 'stol' && s.winner) {
     const ids = Object.keys(s.roles);
     if (ids.length > 1) r = { win: ids.filter((id) => isEvil(s.roles[id]) === (s.winner === 'zli')), lose: [] };
@@ -114,6 +116,13 @@ function impostorCount(room) {
   return Math.max(1, Math.min(want, Math.floor((n - 1) / 2) || 1));
 }
 
+const liveIds = (room) => new Set(connected(room).map((p) => p.id));
+const isRounds = (k) => cards.CARD_GAMES.includes(k) || party.PARTY_GAMES.includes(k);
+// ktoś się rozłączył: może brakowało już tylko jego odpowiedzi
+function partySettle(room) {
+  if (room.phase === 'show' && room.s && party.PARTY_GAMES.includes(room.s.kind)) { party.settle(room.s, liveIds(room)); awardShow(room); }
+}
+
 // ---------- rooms ----------
 function createRoom(host) {
   const code = newCode();
@@ -122,7 +131,7 @@ function createRoom(host) {
     code,
     hostId: host.id,
     phase: 'lobby', // lobby | play | vote | result
-    settings: { game: 'pytania', impostors: 'auto', impostorKnows: true, seer: true, doctor: true, percival: true },
+    settings: { game: 'pytania', impostors: 'auto', impostorKnows: true, seer: true, doctor: true, percival: true, milionMode: 'mix' },
     players: [host],
     round: 0,
     usedQ: new Set(),
@@ -363,7 +372,7 @@ function wolfView(room, me, v) {
 }
 
 // ---------- Narzedzia narratora (czarne, kalambury, ranking) ----------
-const SHOW_MIN = { czarne: 1, kalambury: 1, ranking: 1, stol: 1, agenci: 1, makao: 1, pan: 1, oszust: 1, piotrus: 1, kent: 1, duren: 1 };
+const SHOW_MIN = { czarne: 1, kalambury: 1, ranking: 1, stol: 1, agenci: 1, makao: 1, pan: 1, oszust: 1, piotrus: 1, kent: 1, duren: 1, fala: 1, milion: 1, zdanie: 1 };
 const isShow = (g) => Object.prototype.hasOwnProperty.call(SHOW_MIN, g);
 function minFor(game) {
   if (game === 'wilkolak') return WOLF_MIN;
@@ -392,6 +401,10 @@ function startShow(room) {
   if (cards.CARD_GAMES.includes(game)) {
     s = cards.start(game, ids);
     if (typeof s === 'string') return s;
+  } else if (party.PARTY_GAMES.includes(game)) {
+    room.mem = room.mem || {};
+    s = party.start(game, ids, room.mem, room.settings);
+    if (typeof s === 'string') return s;
   } else if (game === 'stol') {
     if (players.length > 10) return 'Okrągły Stół: maks. 10 graczy.';
     s = startTable(room, ids);
@@ -418,6 +431,7 @@ function showView(room, me, v) {
   const s = room.s;
   const out = { kind: s.kind, revealed: s.revealed };
   if (cards.CARD_GAMES.includes(s.kind)) cards.view(s, me.id, out);
+  else if (party.PARTY_GAMES.includes(s.kind)) party.view(s, me.id, out);
   else if (s.kind === 'stol') tableView(s, me, out);
   else if (s.kind === 'agenci') agentsView(s, me, out);
   else if (s.kind === 'czarne') {
@@ -685,7 +699,8 @@ wss.on('connection', (ws) => {
       case 'settings': {
         if (!isHost || room.phase !== 'lobby') return;
         const s = room.settings;
-        if (['pytania', 'slowa', 'wilkolak', 'czarne', 'kalambury', 'ranking', 'stol', 'agenci', ...cards.CARD_GAMES].includes(m.game)) s.game = m.game;
+        if (['pytania', 'slowa', 'wilkolak', 'czarne', 'kalambury', 'ranking', 'stol', 'agenci', ...cards.CARD_GAMES, ...party.PARTY_GAMES].includes(m.game)) s.game = m.game;
+        if (['mix', 'milion', 'dycha'].includes(m.milionMode)) s.milionMode = m.milionMode;
         if (typeof m.percival === 'boolean') s.percival = m.percival;
         if (typeof m.seer === 'boolean') s.seer = m.seer;
         if (typeof m.doctor === 'boolean') s.doctor = m.doctor;
@@ -721,9 +736,15 @@ wss.on('connection', (ws) => {
         agentsAction(room, room.s, player, m);
         break;
       }
+      case 'p': { // ruch w grze rundowej
+        if (room.phase !== 'show' || !room.s || !party.PARTY_GAMES.includes(room.s.kind)) return;
+        const err = party.action(room.s, player.id, isHost, m, liveIds(room));
+        if (err) return fail(err);
+        break;
+      }
       case 'k': { // ruch w grze karcianej
         if (room.phase !== 'show' || !room.s || !cards.CARD_GAMES.includes(room.s.kind)) return;
-        const err = cards.action(room.s, player.id, isHost, m, new Set(connected(room).map((p) => p.id)));
+        const err = cards.action(room.s, player.id, isHost, m, liveIds(room));
         if (err) return fail(err);
         break;
       }
@@ -733,14 +754,14 @@ wss.on('connection', (ws) => {
         const active = sh.holderId || sh.performerId || sh.rankerId;
         if (!isHost && player.id !== active) return;
         // nowe rozdanie dopiero po końcu partii, żeby nie skasować jej przypadkiem
-        if (cards.CARD_GAMES.includes(sh.kind) && !sh.over) return;
+        if (isRounds(sh.kind) && !sh.over) return;
         const err = startShow(room);
         if (err) return fail(err);
         break;
       }
       case 'sreveal': {
         const sh = room.s;
-        if (room.phase !== 'show' || !sh || sh.revealed || cards.CARD_GAMES.includes(sh.kind)) return;
+        if (room.phase !== 'show' || !sh || sh.revealed || isRounds(sh.kind)) return;
         const active = sh.holderId || sh.performerId || sh.rankerId;
         if (player.id !== active && !isHost) return;
         if (sh.kind === 'ranking' && !sh.confirmed) return fail('Najpierw zatwierdź ranking.');
@@ -848,6 +869,7 @@ wss.on('connection', (ws) => {
         if (r.players.every((p) => p.left)) { rooms.delete(r.code); return; }
         if (r.cur && (r.phase === 'play' || r.phase === 'vote')) maybeAdvance(r);
         if (r.w) wolfProgress(r);
+        partySettle(r);
         broadcast(r);
         return;
       }
@@ -868,6 +890,7 @@ wss.on('connection', (ws) => {
     // po rozlaczeniu moze to byc ostatni brakujacy glos / gotowosc
     if (r.cur && (r.phase === 'play' || r.phase === 'vote')) maybeAdvance(r);
     if (r.w) wolfProgress(r);
+    partySettle(r);
     broadcast(r);
   });
 });

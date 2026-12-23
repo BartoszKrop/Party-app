@@ -34,7 +34,14 @@
     duren: { name: 'Dureń', desc: 'Atakujesz i bronisz się wyższą kartą albo atutem. Kto zostanie z kartami, jest durniem.', short: 'Dureń' },
   });
   // [od ilu osób, do ilu, ile minut]
+  Object.assign(GAMES, {
+    fala: { name: 'Na jednej fali', desc: 'Jedna osoba zna ukryty punkt na skali i daje skojarzenie. Reszta celuje wskazówką jak najbliżej.', short: 'Na fali' },
+    milion: { name: 'Milion, ale…', desc: 'Milion złotych albo ktoś 10/10, ale jest haczyk. Zgadnijcie, co wybierze dana osoba.', short: 'Milion, ale' },
+    zdanie: { name: 'Dokończ zdanie', desc: 'Czerwona karta to zdanie z luką, białe to odpowiedzi. Sędzia wybiera najśmieszniejszą. Humor dla dorosłych.', short: 'Zdanie' },
+  });
+  const ROUNDS = ['fala', 'milion', 'zdanie'];
   const META = {
+    fala: [2, 16, 15], milion: [3, 16, 15], zdanie: [3, 10, 25],
     pytania: [4, 16, 10], slowa: [4, 16, 10], wilkolak: [6, 16, 20], czarne: [2, 16, 10], kalambury: [3, 16, 15], ranking: [3, 16, 10],
     stol: [5, 10, 30], agenci: [4, 16, 20], kontakt: [3, 10, 15],
     makao: [2, 8, 10], pan: [2, 4, 10], kent: [4, 10, 15], oszust: [3, 8, 15], duren: [2, 6, 15], piotrus: [2, 8, 5],
@@ -44,7 +51,7 @@
   const metaLine = (g) => `<span class="meta">${UI.icon('people')}${people(g)}${UI.icon('clock')}${META[g][2]} min</span>`;
   const CARDS = ['makao', 'pan', 'kent', 'oszust', 'duren', 'piotrus'];
   GAMES.pytania.short = 'Pytania'; GAMES.slowa.short = 'Słowa'; GAMES.wilkolak.short = 'Wilkołak';
-  const SHOW = ['czarne', 'kalambury', 'ranking', 'stol', 'agenci', ...CARDS];
+  const SHOW = ['czarne', 'kalambury', 'ranking', 'stol', 'agenci', ...CARDS, 'fala', 'milion', 'zdanie'];
   const ROLES = {
     wilk: ['🐺', 'Wilkołak', 'Co noc wspólnie z innymi wilkołakami wybieracie ofiarę. W dzień udajesz niewinnego.'],
     wies: ['🧑‍🌾', 'Wieśniak', 'Nie masz mocy. Obserwuj i głosuj mądrze. Nocą dotknij kogokolwiek, żeby nikt nie wiedział, że nic nie robisz.'],
@@ -105,8 +112,9 @@
   function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 
   // ---------- widoki poza pokojem ----------
-  const PARTY = ['pytania', 'slowa', 'wilkolak', 'czarne', 'kalambury', 'ranking', 'stol', 'agenci', 'kontakt'];
+  const PARTY = ['fala', 'zdanie', 'milion', 'pytania', 'slowa', 'wilkolak', 'czarne', 'kalambury', 'ranking', 'stol', 'agenci', 'kontakt'];
   const TAGLINE = {
+    fala: 'Traf w punkt na skali', milion: 'Bierzesz czy nie bierzesz?', zdanie: 'Najgłupsza odpowiedź wygrywa',
     pytania: 'Kto odpowiada na inne pytanie?', slowa: 'Kto ma inne słowo?', wilkolak: 'Nocą giną, w dzień oskarżają', czarne: 'Zagadki na „tak” i „nie”',
     kalambury: 'Pokaż hasło bez słów', ranking: 'Zgadnij, jak to ułożył', stol: 'Misje, zdrajcy i Merlin', agenci: 'Dwie drużyny, jedno skojarzenie', kontakt: 'Same zasady, bez telefonu',
     makao: 'Klasyk z walką i żądaniami', pan: 'Zrzuć karty, nie zostań Panem', kent: 'Pary i tajne znaki', oszust: 'Kłam albo sprawdzaj', duren: 'Atak, obrona i atut', piotrus: 'Nie zostań z Piotrusiem',
@@ -221,11 +229,11 @@
       <div class="card"><b>Gracze (${state.players.filter((p) => p.connected).length})</b>${playersList({ kick: host })}</div>
       ${host ? `
       <div class="card">
-        ${[['Gry imprezowe', Object.keys(GAMES).filter((g) => !CARDS.includes(g))], ['Karciane', CARDS]].map(([label, list]) => `<div class="lbl">${label}</div>
+        ${[['Gry imprezowe', PARTY.filter((g) => GAMES[g])], ['Karciane', CARDS]].map(([label, list]) => `<div class="lbl">${label}</div>
         <div class="pickg ${list === CARDS ? 'c-card' : 'c-party'}">
           ${list.map((g) => `<button data-game="${g}" class="${s.game === g ? 'sel' : ''}">${UI.icon(g)}${esc(GAMES[g].short)}</button>`).join('')}
         </div>`).join('')}
-        ${SHOW.includes(s.game) ? `<p>${esc(GAMES[s.game].desc)}</p>${s.game === 'stol' ? `<div class="lbl">Parsifal i Morgana</div><div class="seg"><button data-perc="1" class="${s.percival ? 'sel' : ''}">Tak</button><button data-perc="0" class="${!s.percival ? 'sel' : ''}">Nie</button></div>` : ''}` : `        <div class="lbl">Liczba ${s.game === 'wilkolak' ? 'wilkołaków' : 'impostorów'}: ${esc(impLabel)}</div>
+        ${SHOW.includes(s.game) ? `<p>${esc(GAMES[s.game].desc)}</p>${s.game === 'stol' ? `<div class="lbl">Parsifal i Morgana</div><div class="seg"><button data-perc="1" class="${s.percival ? 'sel' : ''}">Tak</button><button data-perc="0" class="${!s.percival ? 'sel' : ''}">Nie</button></div>` : ''}${s.game === 'milion' ? `<div class="lbl">Karty</div><div class="seg">${[['mix', 'Mieszane'], ['milion', 'Milion'], ['dycha', '10/10']].map(([v, n]) => `<button data-mode="${v}" class="${s.milionMode === v ? 'sel' : ''}">${n}</button>`).join('')}</div>` : ''}` : `        <div class="lbl">Liczba ${s.game === 'wilkolak' ? 'wilkołaków' : 'impostorów'}: ${esc(impLabel)}</div>
         <div class="seg">
           ${['auto', 1, 2, 3].map((v) => `<button data-imp="${v}" class="${s.impostors === v ? 'sel' : ''}">${v === 'auto' ? 'Auto' : v}</button>`).join('')}
         </div>
@@ -383,7 +391,7 @@
   let timerBase = 0;
   function showFooter(activeId) {
     // w grach z przebiegiem nowa gra dopiero po końcu, żeby nie skasować jej przypadkiem
-    const long = state.s.kind === 'stol' || state.s.kind === 'agenci' || CARDS.includes(state.s.kind);
+    const long = state.s.kind === 'stol' || state.s.kind === 'agenci' || CARDS.includes(state.s.kind) || ROUNDS.includes(state.s.kind);
     const can = (isHost() || me === activeId) && (!long || state.s.winner || state.s.over);
     const done = long && (state.s.winner || state.s.over);
     return `${done ? evening() : ''}${can ? `<button class="btn ${long ? 'red' : 'ghost'}" id="snext">${long ? 'Jeszcze raz' : 'Dalej: następna runda'}</button>` : ''}${isHost() ? '<button class="back" id="tolobby">Wróć do lobby</button>' : ''}`;
@@ -418,9 +426,10 @@
     if (s.kind === 'stol') return tableView(s);
     if (s.kind === 'agenci') return agentsView(s);
     if (CARDS.includes(s.kind)) return header() + window.CardsUI.html(cardsCtx()) + showFooter(null);
+    if (ROUNDS.includes(s.kind)) return header() + window.PartyUI.html(cardsCtx()) + showFooter(null);
     return '';
   }
-  const cardsCtx = () => ({ s: state.s, me, round: state.code + state.round, isHost: isHost(), esc, nameOf, send, rerender: render, ava: (id) => UI.avatar(state.players.find((p) => p.id === id)), live: state.players.filter((p) => p.connected).map((p) => p.id) });
+  const cardsCtx = () => ({ s: state.s, me, round: state.code + state.round, isHost: isHost(), esc, nameOf, send, rerender: render, emoji: (id) => UI.AV[(state.players.find((p) => p.id === id) || {}).av || 0], ava: (id) => UI.avatar(state.players.find((p) => p.id === id)), live: state.players.filter((p) => p.connected).map((p) => p.id) });
   function rankingView(s) {
     const mine = s.rankerId === me;
     const ordered = s.order ? s.order.map((i) => s.items[i]) : null;
@@ -525,6 +534,7 @@
   function needsMe() {
     const x = state.phase === 'show' && state.s;
     if (!x) return false;
+    if (ROUNDS.includes(x.kind)) return x.todo;
     if (CARDS.includes(x.kind)) return !x.over && x.turnId === me;
     if (x.kind === 'kalambury') return x.performerId === me && !x.revealed;
     if (x.kind === 'ranking') return x.rankerId === me && !x.confirmed && !x.revealed;
@@ -541,6 +551,7 @@
     UI.wake(state.phase !== 'lobby');
   }
   function render() {
+    if (window.PartyUI.busy()) return; // trwa przeciąganie wskazówki
     const active = document.activeElement;
     if (active && active.tagName === 'INPUT' && !state) return; // nie psuj pisania
     if (full && !(state && state.phase === 'show' && state.s && state.s.kind === 'agenci')) { full = false; leaveFullscreen(); }
@@ -560,6 +571,7 @@
     }
     bind();
     if (!rulesFor && state && state.phase === 'show' && state.s && CARDS.includes(state.s.kind)) window.CardsUI.bind($app, cardsCtx());
+    if (!rulesFor && state && state.phase === 'show' && state.s && ROUNDS.includes(state.s.kind)) window.PartyUI.bind($app, cardsCtx());
   }
 
   function bind() {
@@ -602,6 +614,7 @@
     });
     const each = (attr, fn) => $app.querySelectorAll('[data-' + attr + ']').forEach((b) => b.addEventListener('click', () => fn(b.dataset[attr])));
     each('perc', (v) => send({ t: 'settings', percival: v === '1' }));
+    each('mode', (v) => send({ t: 'settings', milionMode: v }));
     each('apick', (id) => send({ t: 'apick', id }));
     each('akill', (id) => { if (confirm('Na pewno? To rozstrzyga grę.')) send({ t: 'akill', id }); });
     each('acard', (v) => send({ t: 'acard', ok: v === '1' }));

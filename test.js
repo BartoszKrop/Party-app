@@ -240,7 +240,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // --- samotny gracz: kazda gra da sie wystartowac ---
   const solo = client(port); await solo.open;
   solo.send({ t: 'create', name: 'Solo' }); await wait(80);
-  for (const g of ['pytania', 'slowa', 'wilkolak', 'czarne', 'kalambury', 'ranking', 'stol', 'agenci', 'makao', 'pan', 'oszust', 'piotrus', 'kent', 'duren']) {
+  for (const g of ['pytania', 'slowa', 'wilkolak', 'czarne', 'kalambury', 'ranking', 'stol', 'agenci', 'makao', 'pan', 'oszust', 'piotrus', 'kent', 'duren', 'fala', 'milion', 'zdanie']) {
     solo.send({ t: 'lobby' }); await wait(40);
     solo.send({ t: 'settings', game: g }); await wait(40);
     solo.send({ t: 'start' }); await wait(80);
@@ -282,6 +282,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   makaoKings();
   kentRules();
   durenRules();
+  partyRules();
   fuzzCards();
 
   console.log('WSZYSTKIE TESTY OK');
@@ -450,4 +451,63 @@ function fuzzCards() {
       console.log('  ' + kind + ' x' + n + ': skonczone ' + finished + '/150');
     }
   }
+}
+
+function partyRules() {
+  const party = require('./party');
+  const ids = ['a', 'b', 'c', 'd'];
+  const live = new Set(ids);
+  const look = (s, id) => { const v = {}; party.view(s, id, v); return v; };
+  const act = (s, id, o, host) => party.action(s, id, !!host, o, live);
+  // fala: tylko podpowiadajacy widzi pole, punkty wg odleglosci
+  let s = party.start('fala', ids, {}, {});
+  let hero = look(s, 'a').heroId; let rest = ids.filter((x) => x !== hero);
+  s.target = 50;
+  assert.strictEqual(look(s, hero).target, 50);
+  assert(rest.every((x) => look(s, x).target === undefined), 'pole ukryte');
+  act(s, hero, { a: 'ans', v: 50 }); assert.strictEqual(look(s, hero).done.length, 0, 'podpowiadajacy nie celuje');
+  [[0, 50], [1, 60], [2, 90]].forEach(([i, v]) => act(s, rest[i], { a: 'ans', v }));
+  assert.strictEqual(s.stage, 'reveal');
+  assert.deepStrictEqual(rest.map((x) => s.pts[x]).concat(s.pts[hero]), [4, 3, 0, 2]);
+  // milion
+  for (const [mode, real, tips, want] of [['milion', 1, [1, 0, 1], [1, 0, 1]], ['dycha', 5, [5, 6, 9], [2, 1, 0]]]) {
+    s = party.start('milion', ids, {}, { milionMode: mode });
+    hero = look(s, 'a').heroId; rest = ids.filter((x) => x !== hero);
+    rest.forEach((x, i) => act(s, x, { a: 'ans', v: tips[i] }));
+    assert(!look(s, rest[0]).all, 'typy ukryte');
+    act(s, hero, { a: 'ans', v: real });
+    assert.deepStrictEqual(rest.map((x) => s.pts[x]), want, mode);
+  }
+  // zdanie: autorzy tajni do wyboru
+  s = party.start('zdanie', ids, {}, {});
+  hero = look(s, 'a').heroId; rest = ids.filter((x) => x !== hero);
+  rest.forEach((x) => act(s, x, { a: 'ans', cards: look(s, x).hand.slice(0, s.need) }));
+  assert.strictEqual(s.stage, 'judge');
+  assert(look(s, hero).entries.every((e) => !e.id), 'autorzy ukryci');
+  act(s, rest[0], { a: 'pick', i: 0 }); assert.strictEqual(s.stage, 'judge', 'wybiera tylko sedzia');
+  act(s, hero, { a: 'pick', i: 0 }); assert.strictEqual(Object.values(s.pts).reduce((a, b) => a + b), 1);
+  // rozlaczony nie blokuje
+  s = party.start('fala', ids, {}, {}); hero = look(s, 'a').heroId; rest = ids.filter((x) => x !== hero);
+  act(s, rest[0], { a: 'ans', v: 1 }); act(s, rest[1], { a: 'ans', v: 1 });
+  party.settle(s, new Set([hero, rest[0], rest[1]])); assert.strictEqual(s.stage, 'reveal');
+  // cale losowe partie
+  const R = (n) => Math.floor(Math.random() * n);
+  for (const kind of party.PARTY_GAMES) for (const n of [1, 2, 3, 10]) for (let g = 0; g < 40; g++) {
+    const who = Array.from({ length: n }, (_, i) => 'p' + i); const lv = new Set(who);
+    const x = party.start(kind, who, {}, { milionMode: 'mix' });
+    let k = 0;
+    for (; k < 9000 && !x.over; k++) {
+      const id = who[R(n)]; const v = look(x, id);
+      const o = v.stage === 'reveal' ? { a: 'next' } : v.stage === 'judge' ? { a: 'pick', i: R(v.entries.length) }
+        : R(12) === 0 ? { a: 'swap' } : R(12) === 0 ? { a: 'reroll' } : kind === 'zdanie' ? { a: 'ans', cards: v.hand.slice(0, v.need) } : { a: 'ans', v: R(kind === 'fala' ? 101 : v.type === 'milion' ? 2 : 11) };
+      party.action(x, id, id === 'p0', o, lv);
+      if (kind === 'zdanie') {
+        const c = Object.values(x.hands).flat().concat(x.deck, x.discard);
+        assert.strictEqual(new Set(c).size, c.length, 'karty sie nie dubluja');
+        assert.strictEqual(c.length, require('./data/zdania.json').odpowiedzi.length, 'karty nie gina');
+      }
+    }
+    assert(x.over, kind + ' x' + n + ': gra sie konczy');
+  }
+  console.log('  gry rundowe OK');
 }
