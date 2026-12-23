@@ -29,7 +29,20 @@
     oszust: { name: 'Oszust', desc: 'Kładziesz karty zakryte i mówisz, co to. Kłamać wolno, byle nie dać się złapać. Do 8 osób.', short: 'Oszust' },
     piotrus: { name: 'Piotruś', desc: 'Ciągniecie od siebie karty i zbieracie pary. Kto zostanie z Piotrusiem? Do 8 osób.', short: 'Piotruś' },
   });
-  const CARDS = ['makao', 'pan', 'oszust', 'piotrus'];
+  Object.assign(GAMES, {
+    kent: { name: 'Kent', desc: 'W parach zbieracie cztery takie same karty i dajecie partnerowi tajny znak. Wszyscy grają naraz.', short: 'Kent' },
+    duren: { name: 'Dureń', desc: 'Atakujesz i bronisz się wyższą kartą albo atutem. Kto zostanie z kartami, jest durniem.', short: 'Dureń' },
+  });
+  // [od ilu osób, do ilu, ile minut]
+  const META = {
+    pytania: [4, 16, 10], slowa: [4, 16, 10], wilkolak: [6, 16, 20], czarne: [2, 16, 10], kalambury: [3, 16, 15], ranking: [3, 16, 10],
+    stol: [5, 10, 30], agenci: [4, 16, 20], kontakt: [3, 10, 15],
+    makao: [2, 8, 10], pan: [2, 4, 10], kent: [4, 10, 15], oszust: [3, 8, 15], duren: [2, 6, 15], piotrus: [2, 8, 5],
+  };
+  const UI = window.UI;
+  const people = (g) => META[g][0] + (META[g][1] >= 16 ? '+' : '–' + META[g][1]);
+  const metaLine = (g) => `<span class="meta">${UI.icon('people')}${people(g)}${UI.icon('clock')}${META[g][2]} min</span>`;
+  const CARDS = ['makao', 'pan', 'kent', 'oszust', 'duren', 'piotrus'];
   GAMES.pytania.short = 'Pytania'; GAMES.slowa.short = 'Słowa'; GAMES.wilkolak.short = 'Wilkołak';
   const SHOW = ['czarne', 'kalambury', 'ranking', 'stol', 'agenci', ...CARDS];
   const ROLES = {
@@ -44,6 +57,7 @@
   let me = null;        // moje id
   let screen = 'hub';   // hub | join | rules  (poza pokojem)
   let pickedGame = 'pytania';
+  let joinOnly = false; // wejście z kodem: bez wyboru gry
   let err = '';
   let revealed = false;
   let lastRoundKey = '';
@@ -74,12 +88,12 @@
         const key = state.code + ':' + state.round + (state.settings.game === 'wilkolak' ? ':' + state.phase : '');
         if (key !== lastRoundKey) { revealed = false; lastRoundKey = key; }
         err = '';
-        render();
+        render(); effects();
       } else if (m.t === 'error') {
         err = m.msg; render();
       } else if (m.t === 'gone') {
         LS.del('pa_token'); LS.del('pa_code');
-        state = null; me = null; screen = 'hub'; render();
+        state = null; me = null; screen = 'hub'; joinOnly = false; wasMine = wasRunning = false; UI.wake(false); render();
       }
     };
     ws.onclose = () => {
@@ -91,24 +105,24 @@
   function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 
   // ---------- widoki poza pokojem ----------
-  const HUB = [
-    ['pytania', '🕵️', 'Impostor: pytania'], ['slowa', '🔤', 'Impostor: słowa'], ['wilkolak', '🐺', 'Wilkołak'],
-    ['czarne', '🕯️', 'Czarne historie'], ['kalambury', '🎭', 'Kalambury'],
-    ['ranking', '📊', 'Ranking'], ['stol', '🛡️', 'Okrągły Stół'], ['agenci', '🕶️', 'Tajni agenci'],
-  ];
-  const CARD_HUB = [['makao', '♠️', 'Makao'], ['pan', '👑', 'Pan'], ['oszust', '🤥', 'Oszust'], ['piotrus', '🃏', 'Piotruś']];
-  const tile = ([g, ico, name]) => `<button class="gt" data-go="join" data-game="${g}"><span class="ic">${ico}</span><b>${esc(name)}</b><span>${esc(GAMES[g].desc)}</span></button>`;
+  const PARTY = ['pytania', 'slowa', 'wilkolak', 'czarne', 'kalambury', 'ranking', 'stol', 'agenci', 'kontakt'];
+  const TAGLINE = {
+    pytania: 'Kto odpowiada na inne pytanie?', slowa: 'Kto ma inne słowo?', wilkolak: 'Nocą giną, w dzień oskarżają', czarne: 'Zagadki na „tak” i „nie”',
+    kalambury: 'Pokaż hasło bez słów', ranking: 'Zgadnij, jak to ułożył', stol: 'Misje, zdrajcy i Merlin', agenci: 'Dwie drużyny, jedno skojarzenie', kontakt: 'Same zasady, bez telefonu',
+    makao: 'Klasyk z walką i żądaniami', pan: 'Zrzuć karty, nie zostań Panem', kent: 'Pary i tajne znaki', oszust: 'Kłam albo sprawdzaj', duren: 'Atak, obrona i atut', piotrus: 'Nie zostań z Piotrusiem',
+  };
+  let howMany = 0; // filtr „ile was jest”, 0 = bez filtra
+  const fits = (g) => !howMany || (howMany >= META[g][0] && (howMany <= META[g][1]));
+  const tile = (g) => `<button class="gt ${CARDS.includes(g) ? 'c-card' : 'c-party'}" ${g === 'kontakt' ? 'data-rules="kontakt"' : `data-go="join" data-game="${g}"`}><span class="ic">${UI.icon(g)}</span><b>${g === 'kontakt' ? 'Kontakt' : esc(GAMES[g].name)}</b><span class="tl">${esc(TAGLINE[g])}</span>${metaLine(g)}</button>`;
   function hub() {
+    const sec = (label, list) => { const l = list.filter(fits); return l.length ? `<h2 class="group">${label}</h2><div class="grid2">${l.map(tile).join('')}</div>` : ''; };
     return `
-      <h1>🎉 Gierki imprezowe</h1>
-      <p class="sub">Gry na imprezę. Każdy gra na swoim telefonie.</p>
-      <div class="group">Imprezowe</div>
-      <div class="grid2">
-        ${HUB.map(tile).join('')}
-        <button class="gt" data-rules="kontakt"><span class="ic">🤝</span><b>Kontakt</b><span>Tylko zasady. Gra bez aplikacji.</span></button>
-      </div>
-      <div class="group">Karciane</div>
-      <div class="grid2">${CARD_HUB.map(tile).join('')}</div>`;
+      <h1 class="logo">Gierki<br>imprezowe</h1>
+      <p class="sub">Każdy gra na swoim telefonie.</p>
+      <button class="btn" id="havecode">Mam kod, dołączam</button>
+      <div class="lbl">Ile was jest?</div>
+      <div class="chips">${[0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((n) => `<button data-many="${n}" class="${howMany === n ? 'sel' : ''}">${n === 0 ? 'Wszystkie' : n === 11 ? '11+' : n}</button>`).join('')}</div>
+      ${sec('Imprezowe', PARTY)}${sec('Karciane', CARDS)}`;
   }
 
   function join() {
@@ -117,19 +131,23 @@
     const g = GAMES[pickedGame];
     return `
       <button class="back" data-go="hub">← Wróć</button>
-      <h1>${esc(g.name)}</h1>
-      <p class="sub">${esc(g.desc)}</p>
-      ${rulesBtn(pickedGame)}
+      ${joinOnly ? '<h1>Dołącz do gry</h1><p class="sub">Wpisz imię i kod z telefonu gospodarza.</p>' : `<h1>${esc(g.name)}</h1>
+      <p class="sub">${esc(g.desc)}</p>${metaLine(pickedGame)}
+      ${rulesBtn(pickedGame)}`}
       <div class="card">
-        <div class="lbl">Twoje imię</div>
-        <input id="name" maxlength="18" placeholder="np. Bartek" value="${esc(LS.get('pa_name') || '')}" autocomplete="off">
+        <div class="lbl">Twoje imię i postać</div>
+        <div class="namerow"><button id="avbtn" aria-label="Zmień postać">${UI.avatar(UI.mine, 'xl')}</button><input id="name" maxlength="18" placeholder="np. Bartek" value="${esc(LS.get('pa_name') || '')}" autocomplete="off"></div>
+        <div id="avpick" class="avpick hidden">
+          <div class="avgrid">${UI.AV.map((e, i) => `<button data-av="${i}" class="${UI.mine.av === i ? 'sel' : ''}">${e}</button>`).join('')}</div>
+          <div class="avcols">${UI.COL.map((c, i) => `<button data-col="${i}" class="${UI.mine.col === i ? 'sel' : ''}" style="background:${c}" aria-label="Kolor ${i + 1}"></button>`).join('')}</div>
+        </div>
         <div class="err">${esc(err)}</div>
-        <button class="btn" id="create">Stwórz pokój</button>
+        ${joinOnly ? '' : '<button class="btn" id="create">Stwórz pokój</button>'}
       </div>
       <div class="card">
-        <div class="lbl">Albo dołącz kodem</div>
+        <div class="lbl">${joinOnly ? 'Kod pokoju' : 'Albo dołącz kodem'}</div>
         <input id="code" class="code" maxlength="4" placeholder="KOD" value="${esc(prefill)}" autocomplete="off">
-        <button class="btn ghost" id="join">Dołącz</button>
+        <button class="btn ${joinOnly ? '' : 'ghost'}" id="join">Dołącz</button>
       </div>`;
   }
 
@@ -149,22 +167,43 @@
   const isHost = () => state && state.hostId === me;
   const nameOf = (id) => { const p = state.players.find((x) => x.id === id); return p ? p.name : '?'; };
 
+  // trwa partia, której szkoda byłoby przypadkiem skasować
+  function running() {
+    if (!state || ['lobby', 'result', 'wend'].includes(state.phase)) return false;
+    const x = state.s;
+    return !(x && state.phase === 'show' && (x.over || x.winner || x.revealed));
+  }
   function header() {
-    return `<div class="row" style="align-items:center"><div><b>${esc(GAMES[state.settings.game].name)}</b><div style="color:var(--mut);font-size:13px">Pokój ${esc(state.code)}${state.round ? ' · runda ' + state.round : ''}</div></div>${isHost() && state.phase !== 'lobby' ? '<button class="back" style="flex:none" id="hlobby">Lobby</button>' : ''}<button class="back" style="flex:none" data-rules="${state.settings.game}">📖 Zasady</button><button class="back" style="flex:none" id="leave">Wyjdź</button></div>`;
+    const g = state.settings.game;
+    const b = (id, ic, label, extra) => `<button class="hb" ${id ? `id="${id}"` : ''} ${extra || ''} aria-label="${label}" title="${label}">${UI.icon(ic)}</button>`;
+    return `<div class="hd ${CARDS.includes(g) ? 'c-card' : 'c-party'}"><span class="ic">${UI.icon(g)}</span><div class="ht"><b>${esc(GAMES[g].name)}</b><small>${esc(state.code)}${state.round ? ' · runda ' + state.round : ''}</small></div>${isHost() && state.phase !== 'lobby' ? b('hlobby', 'home', 'Lobby') : ''}${b('', 'book', 'Zasady', `data-rules="${g}"`)}${b('sound', UI.soundOn() ? 'bell' : 'mute', UI.soundOn() ? 'Wyłącz dźwięk' : 'Włącz dźwięk')}${b('leave', 'exit', 'Wyjdź')}</div>`;
+  }
+
+  // wyniki z całego wieczoru
+  function evening() {
+    const list = state.players.filter((p) => p.score || p.fails);
+    if (!list.length) return '';
+    const all = state.players.slice().sort((x, y) => y.score - x.score || x.fails - y.fails);
+    return `<div class="card"><b>Wyniki wieczoru</b><ol class="board">${all.map((p) => `<li>${UI.avatar(p)}<span class="pn">${esc(p.name)}</span>${p.fails ? `<span class="fl">💀 ${p.fails}</span>` : ''}<span class="sc">${p.score} pkt</span></li>`).join('')}</ol></div>`;
   }
 
   function playersList(opts) {
     opts = opts || {};
     return '<ul class="players">' + state.players.map((p) => `
-      <li><span class="dot ${p.connected ? '' : 'off'}"></span>
-        <span class="pn">${esc(p.name)}${p.id === me ? ' <small>(ty)</small>' : ''}${p.id === state.hostId ? ' <small>👑</small>' : ''}${opts.roles && p.imp ? '<span class="pill">IMPOSTOR</span>' : ''}</span>
+      <li class="${p.connected ? '' : 'away'}">${UI.avatar(p)}
+        <span class="pn">${esc(p.name)}${p.id === me ? ' <small>(ty)</small>' : ''}${p.id === state.hostId ? ' <small>👑</small>' : ''}${p.connected ? '' : ' <small>rozłączony</small>'}${opts.roles && p.imp ? '<span class="pill">IMPOSTOR</span>' : ''}</span>
         ${opts.ready && p.ready ? '<span style="color:var(--ok)">✔ gotowy</span>' : ''}
         ${opts.voted && p.voted ? '<span style="color:var(--ok)">✔ zagłosował</span>' : ''}
-        ${p.score ? '<span class="sc">' + p.score + ' pkt</span>' : ''}
+        ${p.fails ? '<span class="fl">💀 ' + p.fails + '</span>' : ''}${p.score ? '<span class="sc">' + p.score + ' pkt</span>' : ''}
         ${opts.kick && p.id !== me ? `<button class="back" data-kick="${esc(p.id)}">✕</button>` : ''}
       </li>`).join('') + '</ul>';
   }
 
+  function sizeNote(g) {
+    const n = state.players.filter((p) => p.connected).length;
+    const [lo, hi] = META[g];
+    return `<p>${metaLine(g)}</p>${n < lo ? `<p class="warnp">Jest was ${n}, ta gra działa najlepiej od ${lo} osób.</p>` : n > hi ? `<p class="warnp">Jest was ${n}, a ta gra jest dla najwyżej ${hi} osób.</p>` : ''}`;
+  }
   function lobby() {
     const s = state.settings;
     const link = location.origin + '/?kod=' + state.code;
@@ -175,15 +214,16 @@
       <div class="card">
         <div class="lbl" style="text-align:center">Kod pokoju</div>
         <div class="code-big">${esc(state.code)}</div>
-        <div class="link">${esc(link)}</div>
-        <button class="btn ghost" id="copy">Skopiuj link</button>
+        ${UI.qr(link)}
+        <p style="text-align:center">Zeskanuj aparatem albo wpisz kod na stronie.</p>
+        <div class="row">${navigator.share ? '<button class="btn ghost" id="share">Wyślij link</button>' : ''}<button class="btn ghost" id="copy">Skopiuj link</button></div>
       </div>
       <div class="card"><b>Gracze (${state.players.filter((p) => p.connected).length})</b>${playersList({ kick: host })}</div>
       ${host ? `
       <div class="card">
         ${[['Gry imprezowe', Object.keys(GAMES).filter((g) => !CARDS.includes(g))], ['Karciane', CARDS]].map(([label, list]) => `<div class="lbl">${label}</div>
-        <div class="seg wrap">
-          ${list.map((g) => `<button data-game="${g}" class="${s.game === g ? 'sel' : ''}">${esc(GAMES[g].short)}</button>`).join('')}
+        <div class="pickg ${list === CARDS ? 'c-card' : 'c-party'}">
+          ${list.map((g) => `<button data-game="${g}" class="${s.game === g ? 'sel' : ''}">${UI.icon(g)}${esc(GAMES[g].short)}</button>`).join('')}
         </div>`).join('')}
         ${SHOW.includes(s.game) ? `<p>${esc(GAMES[s.game].desc)}</p>${s.game === 'stol' ? `<div class="lbl">Parsifal i Morgana</div><div class="seg"><button data-perc="1" class="${s.percival ? 'sel' : ''}">Tak</button><button data-perc="0" class="${!s.percival ? 'sel' : ''}">Nie</button></div>` : ''}` : `        <div class="lbl">Liczba ${s.game === 'wilkolak' ? 'wilkołaków' : 'impostorów'}: ${esc(impLabel)}</div>
         <div class="seg">
@@ -201,19 +241,22 @@
           <button data-knows="0" class="${!s.impostorKnows ? 'sel' : ''}">Nie</button>
         </div>` : ''}
  `}
+        ${sizeNote(s.game)}
         <div class="err">${esc(err)}</div>
         <button class="btn red" id="start" ${state.players.filter((p) => p.connected).length < state.minPlayers ? 'disabled' : ''}>Start</button>
         ${state.players.filter((p) => p.connected).length < state.minPlayers ? `<p>Potrzeba min. ${state.minPlayers} graczy.</p>` : ''}
-      </div>` : `<p style="text-align:center">Czekamy, aż ${esc(nameOf(state.hostId))} zacznie grę…</p>`}`;
+      </div>` : `<p style="text-align:center">Czekamy, aż ${esc(nameOf(state.hostId))} zacznie grę…</p>`}${evening()}`;
   }
 
+  let flipAt = 0; // obrót karty tylko tuż po dotknięciu, nie przy każdym odświeżeniu
+  const flipCls = () => (Date.now() - flipAt < 60 ? 'flip' : '');
   function secretCard() {
     const c = state.card;
     if (!revealed) {
-      return `<div class="secret" id="secret"><div class="lab">Twoja karta</div><div class="hid">👆 Dotknij, żeby zobaczyć<br><small>(upewnij się, że nikt nie patrzy)</small></div></div>`;
+      return `<div class="secret ${flipCls()}" id="secret"><div class="lab">Twoja karta</div><div class="hid">👆 Dotknij, żeby zobaczyć<br><small>(upewnij się, że nikt nie patrzy)</small></div></div>`;
     }
     const isQ = c.game === 'pytania';
-    return `<div class="secret" id="secret">
+    return `<div class="secret ${flipCls()}" id="secret">
       <div class="lab">${esc(c.label)}</div>
       <div class="big">${esc(c.text)}</div>
       ${c.knows ? '<div class="warn">⚠ Jesteś IMPOSTOREM. Ta wersja różni się od reszty, udawaj, że pasuje.</div>' : ''}
@@ -281,12 +324,12 @@
   function roleLine(id) { const r = state.w.roles && state.w.roles[id]; return r ? ' ' + ROLES[r][0] + ' ' + ROLES[r][1] : ''; }
   function wSecret() {
     const w = state.w; const R = ROLES[w.role];
-    if (!revealed) return `<div class="secret" id="secret"><div class="lab">Twoja rola</div><div class="hid">👆 Dotknij, żeby zobaczyć<br><small>(upewnij się, że nikt nie patrzy)</small></div></div>`;
+    if (!revealed) return `<div class="secret ${flipCls()}" id="secret"><div class="lab">Twoja rola</div><div class="hid">👆 Dotknij, żeby zobaczyć<br><small>(upewnij się, że nikt nie patrzy)</small></div></div>`;
     let extra = '';
     if (w.mates && w.mates.length > 1) extra += `<div class="hint">Twoja wataha: ${w.mates.filter((i) => i !== me).map((i) => esc(wn(i))).join(', ')}</div>`;
     if (w.matePicks && Object.keys(w.matePicks).length) extra += `<div class="hint">Wybory wilków: ${Object.entries(w.matePicks).map(([i, t]) => esc(wn(i)) + ' → ' + esc(wn(t))).join(', ')}</div>`;
     if (w.seer) extra += `<div class="hint">🔮 Sprawdziłeś ${esc(wn(w.seer.target))}: ${w.seer.wolf ? '<b>TO WILKOŁAK</b>' : 'nie jest wilkołakiem'}</div>`;
-    return `<div class="secret" id="secret"><div class="lab">Twoja rola</div><div class="big">${R[0]} ${R[1]}</div><div style="color:var(--mut);font-size:14px">${R[2]}</div>${extra}<div class="lab" style="margin-top:6px">Dotknij, żeby ukryć</div></div>`;
+    return `<div class="secret ${flipCls()}" id="secret"><div class="lab">Twoja rola</div><div class="big">${R[0]} ${R[1]}</div><div style="color:var(--mut);font-size:14px">${R[2]}</div>${extra}<div class="lab" style="margin-top:6px">Dotknij, żeby ukryć</div></div>`;
   }
   function wSpectator() {
     const w = state.w;
@@ -331,8 +374,8 @@
     const won = w.winner === 'wilk';
     return `${header()}<div class="res"><div class="em">${won ? '🐺' : '🏡'}</div><h2>${won ? 'Wilkołaki wygrywają!' : 'Wioska wygrywa!'}</h2></div>
       ${w.lynch && w.lynch.ejected && w.deaths.length === 0 ? '' : ''}
-      <div class="card"><b>Role</b><ul class="players">${state.players.map((p) => `<li><span class="dot ${p.alive ? '' : 'off'}"></span><span class="pn">${esc(p.name)}${p.id === me ? ' <small>(ty)</small>' : ''}</span><span>${roleLine(p.id)}</span>${p.score ? `<span class="sc">${p.score} pkt</span>` : ''}</li>`).join('')}</ul></div>
-      ${host ? '<button class="btn red" id="next">Następna gra</button><button class="btn ghost" id="tolobby">Wróć do lobby</button>' : '<p style="text-align:center">Czekamy na decyzję gospodarza…</p>'}`;
+      <div class="card"><b>Role</b><ul class="players">${state.players.map((p) => `<li><span class="dot ${p.alive ? '' : 'off'}"></span><span class="pn">${esc(p.name)}${p.id === me ? ' <small>(ty)</small>' : ''}</span><span>${roleLine(p.id)}</span></li>`).join('')}</ul></div>
+      ${evening()}${host ? '<button class="btn red" id="next">Następna gra</button><button class="btn ghost" id="tolobby">Wróć do lobby</button>' : '<p style="text-align:center">Czekamy na decyzję gospodarza…</p>'}`;
   }
 
 
@@ -342,11 +385,12 @@
     // w grach z przebiegiem nowa gra dopiero po końcu, żeby nie skasować jej przypadkiem
     const long = state.s.kind === 'stol' || state.s.kind === 'agenci' || CARDS.includes(state.s.kind);
     const can = (isHost() || me === activeId) && (!long || state.s.winner || state.s.over);
-    return `${can ? `<button class="btn ghost" id="snext">${long ? 'Nowa gra' : 'Dalej: następna runda'}</button>` : ''}${isHost() ? '<button class="back" id="tolobby">Wróć do lobby</button>' : ''}`;
+    const done = long && (state.s.winner || state.s.over);
+    return `${done ? evening() : ''}${can ? `<button class="btn ${long ? 'red' : 'ghost'}" id="snext">${long ? 'Jeszcze raz' : 'Dalej: następna runda'}</button>` : ''}${isHost() ? '<button class="back" id="tolobby">Wróć do lobby</button>' : ''}`;
   }
   function secretBox(label, html) {
-    if (!revealed) return `<div class="secret" id="secret"><div class="lab">${esc(label)}</div><div class="hid">👆 Dotknij, żeby zobaczyć<br><small>(upewnij się, że nikt nie patrzy)</small></div></div>`;
-    return `<div class="secret" id="secret"><div class="lab">${esc(label)}</div>${html}<div class="lab" style="margin-top:6px">Dotknij, żeby ukryć</div></div>`;
+    if (!revealed) return `<div class="secret ${flipCls()}" id="secret"><div class="lab">${esc(label)}</div><div class="hid">👆 Dotknij, żeby zobaczyć<br><small>(upewnij się, że nikt nie patrzy)</small></div></div>`;
+    return `<div class="secret ${flipCls()}" id="secret"><div class="lab">${esc(label)}</div>${html}<div class="lab" style="margin-top:6px">Dotknij, żeby ukryć</div></div>`;
   }
   function showPhase() {
     const s = state.s;
@@ -376,7 +420,7 @@
     if (CARDS.includes(s.kind)) return header() + window.CardsUI.html(cardsCtx()) + showFooter(null);
     return '';
   }
-  const cardsCtx = () => ({ s: state.s, me, round: state.code + state.round, isHost: isHost(), esc, nameOf, send, rerender: render });
+  const cardsCtx = () => ({ s: state.s, me, round: state.code + state.round, isHost: isHost(), esc, nameOf, send, rerender: render, ava: (id) => UI.avatar(state.players.find((p) => p.id === id)), live: state.players.filter((p) => p.connected).map((p) => p.id) });
   function rankingView(s) {
     const mine = s.rankerId === me;
     const ordered = s.order ? s.order.map((i) => s.items[i]) : null;
@@ -477,6 +521,25 @@
   }
 
   // ---------- render ----------
+  let wasMine = false; let wasRunning = false; let wasView = '';
+  function needsMe() {
+    const x = state.phase === 'show' && state.s;
+    if (!x) return false;
+    if (CARDS.includes(x.kind)) return !x.over && x.turnId === me;
+    if (x.kind === 'kalambury') return x.performerId === me && !x.revealed;
+    if (x.kind === 'ranking') return x.rankerId === me && !x.confirmed && !x.revealed;
+    if (x.kind === 'agenci') return !x.winner && x.teams[me] === x.turn && !x.cap;
+    if (x.kind === 'stol') return (x.stage === 'pick' && x.leaderId === me) || (x.stage === 'quest' && x.team.includes(me) && !x.myCard);
+    return false;
+  }
+  function effects() { // po każdym nowym stanie z serwera
+    const now = needsMe(); const run = running();
+    const x = state.s;
+    if (wasRunning && !run && state.phase !== 'lobby' && (!x || x.over || x.winner)) { UI.confetti(); UI.finale(); }
+    else if (now && !wasMine) UI.myTurn();
+    wasMine = now; wasRunning = run;
+    UI.wake(state.phase !== 'lobby');
+  }
   function render() {
     const active = document.activeElement;
     if (active && active.tagName === 'INPUT' && !state) return; // nie psuj pisania
@@ -490,13 +553,18 @@
       html = { hub, join }[screen]();
     }
     $app.innerHTML = html;
+    const viewKey = rulesFor || (state ? state.phase + state.round : screen);
+    if (viewKey !== wasView) { // łagodne przejście tylko przy zmianie ekranu
+      wasView = viewKey;
+      $app.classList.remove('enter'); void $app.offsetWidth; $app.classList.add('enter');
+    }
     bind();
     if (!rulesFor && state && state.phase === 'show' && state.s && CARDS.includes(state.s.kind)) window.CardsUI.bind($app, cardsCtx());
   }
 
   function bind() {
     $app.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => {
-      screen = b.dataset.go; if (b.dataset.game) pickedGame = b.dataset.game; err = ''; render();
+      screen = b.dataset.go; if (b.dataset.game) { pickedGame = b.dataset.game; joinOnly = false; } err = ''; render(); window.scrollTo(0, 0);
     }));
     const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
     $app.querySelectorAll('[data-rules]').forEach((b) => b.addEventListener('click', () => {
@@ -506,17 +574,31 @@
       rulesScroll = window.scrollY; rulesFor = b.dataset.rules; render(); window.scrollTo(0, 0);
     }));
     for (const id of ['rulesback', 'rulesback2']) on(id, () => { rulesFor = null; render(); window.scrollTo(0, rulesScroll); });
+    on('havecode', () => { joinOnly = true; screen = 'join'; err = ''; render(); window.scrollTo(0, 0); });
+    $app.querySelectorAll('[data-many]').forEach((b) => b.addEventListener('click', () => {
+      const x = b.parentNode.scrollLeft; howMany = Number(b.dataset.many); render();
+      const c = $app.querySelector('.chips'); if (c) c.scrollLeft = x;
+    }));
+    // postać: zmieniamy od razu na stronie, bez odświeżania, żeby nie zgubić wpisanego imienia
+    on('avbtn', () => document.getElementById('avpick').classList.toggle('hidden'));
+    for (const k of ['av', 'col']) $app.querySelectorAll(`[data-${k}]`).forEach((b) => b.addEventListener('click', () => {
+      UI.setMine(k, Number(b.dataset[k]));
+      $app.querySelectorAll(`[data-${k}]`).forEach((o) => o.classList.toggle('sel', o === b));
+      document.getElementById('avbtn').innerHTML = UI.avatar(UI.mine, 'xl');
+    }));
+    on('sound', () => { UI.toggleSound(); render(); });
+    on('share', () => { navigator.share({ title: 'Gierki imprezowe', text: 'Dołącz do pokoju ' + state.code, url: location.origin + '/?kod=' + state.code }).catch(() => {}); });
     const nameVal = () => {
       const v = document.getElementById('name').value.trim();
       if (v) LS.set('pa_name', v);
       return v;
     };
-    on('create', () => { const n = nameVal(); if (!n) { err = 'Wpisz imię.'; return render(); } pendingGameOnCreate = pickedGame; send({ t: 'create', name: n }); });
+    on('create', () => { const n = nameVal(); if (!n) { err = 'Wpisz imię.'; return render(); } pendingGameOnCreate = pickedGame; send({ t: 'create', name: n, av: UI.mine.av, col: UI.mine.col }); });
     on('join', () => {
       const n = nameVal(); const c = document.getElementById('code').value.trim().toUpperCase();
       if (!n) { err = 'Wpisz imię.'; return render(); }
       if (c.length !== 4) { err = 'Kod ma 4 litery.'; return render(); }
-      LS.set('pa_lastcode', c); send({ t: 'join', name: n, code: c });
+      LS.set('pa_lastcode', c); send({ t: 'join', name: n, code: c, av: UI.mine.av, col: UI.mine.col });
     });
     const each = (attr, fn) => $app.querySelectorAll('[data-' + attr + ']').forEach((b) => b.addEventListener('click', () => fn(b.dataset[attr])));
     each('perc', (v) => send({ t: 'settings', percival: v === '1' }));
@@ -532,8 +614,9 @@
     });
     on('fsoff', () => { full = false; leaveFullscreen(); render(); });
     for (const t of ['asend', 'areject', 'aback', 'gend', 'gteam', 'gcap']) on(t, () => send({ t }));
-    on('hlobby', () => send({ t: 'lobby' }));
-    on('leave', () => { LS.del('pa_token'); LS.del('pa_code'); send({ t: 'leave' }); });
+    const toLobby = () => { if (!running() || confirm('Przerwać grę dla wszystkich i wrócić do lobby?')) send({ t: 'lobby' }); };
+    on('hlobby', toLobby);
+    on('leave', () => { if (running() && !confirm('Wyjść z trwającej gry?')) return; LS.del('pa_token'); LS.del('pa_code'); send({ t: 'leave' }); });
     on('copy', () => {
       const link = location.origin + '/?kod=' + state.code;
       if (navigator.clipboard) navigator.clipboard.writeText(link).catch(() => {});
@@ -541,7 +624,7 @@
     });
     on('start', () => send({ t: 'start' }));
     on('next', () => send({ t: 'next' }));
-    on('tolobby', () => send({ t: 'lobby' }));
+    on('tolobby', toLobby);
     on('ready', () => send({ t: 'ready' }));
     on('wready', () => send({ t: 'wready' }));
     on('snext', () => send({ t: 'snext' }));
@@ -558,7 +641,7 @@
     on('wnext', () => send({ t: 'wnext' }));
     on('nextspeak', () => send({ t: 'nextspeak' }));
     on('forcevote', () => send({ t: 'forcevote' }));
-    on('secret', () => { revealed = !revealed; render(); });
+    on('secret', () => { revealed = !revealed; flipAt = Date.now(); render(); });
     $app.querySelectorAll('[data-game]').forEach((b) => { if (state) b.addEventListener('click', () => send({ t: 'settings', game: b.dataset.game })); });
     $app.querySelectorAll('[data-imp]').forEach((b) => b.addEventListener('click', () => send({ t: 'settings', impostors: b.dataset.imp === 'auto' ? 'auto' : Number(b.dataset.imp) })));
     $app.querySelectorAll('[data-knows]').forEach((b) => b.addEventListener('click', () => send({ t: 'settings', impostorKnows: b.dataset.knows === '1' })));
@@ -571,7 +654,7 @@
   }
 
   // wejscie z linku ?kod=XXXX od razu na ekran dolaczania
-  if (new URL(location.href).searchParams.get('kod')) screen = 'join';
+  if (new URL(location.href).searchParams.get('kod')) { screen = 'join'; joinOnly = true; }
   setInterval(() => {
     const el = document.getElementById('timer');
     if (!el || !state || !state.s) return;

@@ -13,7 +13,9 @@ Mini hubik gier imprezowych, każdy gra na swoim telefonie.
 - **Kontakt** – tylko zasady (strona w aplikacji).
 
 Karciane (logika w `cards.js`, widok w `public/cardsui.js`, każdy widzi tylko swoje karty):
-- **Makao** (do 8), **Pan** (2–4), **Oszust** (do 8), **Piotruś** (do 8).
+- **Makao** (do 8), **Pan** (2–4), **Kent** (4–10, w parach), **Oszust** (do 8), **Dureń** (2–6), **Piotruś** (do 8).
+
+`public/ui.js`: ikony, awatary, dźwięk, niegasnący ekran, konfetti, kod QR. Zewnętrzne pliki: `public/vendor/qrcode.js` (MIT), czcionka Bricolage Grotesque (OFL).
 
 Pełne zasady każdej gry są w `public/rules.js` (przycisk „Zasady” w aplikacji).
 

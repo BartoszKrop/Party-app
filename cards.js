@@ -1,5 +1,5 @@
 'use strict';
-// Gry karciane: Makao, Pan, Oszust, Piotruś.
+// Gry karciane: Makao, Pan, Kent, Oszust, Dureń, Piotruś.
 // Karta to napis "<ranga><kolor>", np. "10H", "QS". Joker (Piotruś) to "JK".
 // Każdy gracz dostaje w widoku tylko własne karty, o reszcie zna liczbę.
 
@@ -8,8 +8,8 @@ const crypto = require('crypto');
 const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
 const SUITS = ['S', 'H', 'D', 'C'];
 const ASKABLE = ['5', '6', '7', '8', '9', '10'];
-const MAX = { makao: 8, pan: 4, oszust: 8, piotrus: 8 };
-const NAMES = { makao: 'Makao', pan: 'Pan', oszust: 'Oszust', piotrus: 'Piotruś' };
+const MAX = { makao: 8, pan: 4, kent: 10, oszust: 8, duren: 6, piotrus: 8 };
+const NAMES = { makao: 'Makao', pan: 'Pan', kent: 'Kent', oszust: 'Oszust', duren: 'Dureń', piotrus: 'Piotruś' };
 const CARD_GAMES = Object.keys(MAX);
 
 const rank = (c) => c.slice(0, -1);
@@ -64,7 +64,7 @@ function start(kind, ids) {
     const first = d.findIndex((c) => ASKABLE.includes(rank(c)));
     Object.assign(s, {
       pile: d.splice(first, 1), deck: d, pendDraw: 0, pendSkip: 0, suit: null, ask: null,
-      skips: {}, drew: null, catchable: null,
+      skips: {}, drew: null, catchable: null, resume: null,
     });
   } else if (kind === 'pan') {
     const d = shuffle(deck(['9', '10', 'J', 'Q', 'K', 'A']));
@@ -75,6 +75,10 @@ function start(kind, ids) {
     const d = shuffle(deck());
     d.forEach((c, i) => s.hands[seats[i % seats.length]].push(c));
     Object.assign(s, { pile: [], claim: null, last: null, pendingWin: null, reveal: null });
+  } else if (kind === 'kent') {
+    startKent(s);
+  } else if (kind === 'duren') {
+    startDuren(s);
   } else if (kind === 'piotrus') {
     const d = shuffle(deck().concat('JK'));
     d.forEach((c, i) => s.hands[seats[i % seats.length]].push(c));
@@ -119,6 +123,10 @@ function makaoNext(s, keepAsk) {
     if (s.ask && --s.ask.left <= 0) s.ask = null;
   };
   s.drew = null;
+  if (s.resume !== null) { // po królu ♠: gra wraca za osobę, która go położyła
+    if (s.resume !== s.turn) s.turn = (s.resume - 1 + s.seats.length) % s.seats.length;
+    s.resume = null;
+  }
   if (!keepAsk) tick();
   s.turn = (s.turn + 1) % s.seats.length;
   while (s.skips[turnId(s)] > 0) {
@@ -155,6 +163,7 @@ function makaoAction(s, id, m) {
     s.pile.push(...m.cards);
     s.catchable = null;
     s.suit = null;
+    s.resume = null;
     log(s, id, 'kładzie ' + m.cards.join(' '));
     if (r === '2') s.pendDraw += 2 * n;
     if (r === '3') s.pendDraw += 3 * n;
@@ -164,6 +173,14 @@ function makaoAction(s, id, m) {
     if (r === 'J') s.ask = m.rank ? { rank: m.rank, left: s.seats.length } : null;
     if (!hand.length) { s.over = true; s.winner = id; return null; }
     if (hand.length === 1) s.catchable = id;
+    const king = m.cards.filter(isBattleKing).pop();
+    if (king === 'KS') { // król ♠ atakuje poprzednią osobę
+      const n2 = s.seats.length;
+      s.drew = null;
+      s.resume = (s.turn + 1) % n2;
+      s.turn = (s.turn - 1 + n2) % n2;
+      return null;
+    }
     makaoNext(s, r === 'J');
   } else if (m.a === 'draw' && !s.drew && !s.pendDraw && !s.pendSkip) {
     s.catchable = null;
@@ -296,9 +313,165 @@ function piotrusAction(s, id, m) {
   return null;
 }
 
+// ---------- Kent ----------
+const LETTERS = 'KENT';
+const fourOf = (h) => h.length === 4 && h.every((c) => rank(c) === rank(h[0]));
+const teamOf = (s, id) => s.teams.findIndex((t) => t.includes(id));
+function makeTeams(ids) {
+  const teams = [];
+  ids = shuffle(ids);
+  while (ids.length > 3 || ids.length === 2) teams.push(ids.splice(0, 2));
+  if (ids.length) teams.push(ids); // nieparzysta liczba: jedna drużyna 3-osobowa
+  return teams;
+}
+function startKent(s) {
+  Object.assign(s, { teams: makeTeams(s.seats), stage: 'setup', table: [], deck: [], discard: [], passed: [], reveal: null, losers: [] });
+  s.letters = s.teams.map(() => 0);
+}
+function kentDeal(s) {
+  const d = shuffle(deck());
+  for (const id of s.seats) s.hands[id] = d.splice(0, 4);
+  Object.assign(s, { table: d.splice(0, 4), deck: d, discard: [], passed: [], reveal: null, stage: 'play', log: [] });
+}
+function kentRefresh(s) {
+  s.discard.push(...s.table);
+  if (s.deck.length < 4) { s.deck = shuffle(s.deck.concat(s.discard)); s.discard = []; }
+  s.table = s.deck.splice(0, 4);
+  s.passed = [];
+  log(s, null, 'Nowe karty na stole.');
+}
+function kentScore(s, reveal, hit) {
+  for (const t of hit) s.letters[t] += 1;
+  s.reveal = Object.assign(reveal, { hit });
+  s.stage = 'point';
+  if (s.letters.some((n) => n >= LETTERS.length)) {
+    s.over = true;
+    s.losers = s.teams.filter((_, i) => s.letters[i] >= LETTERS.length).flat();
+  }
+}
+function kentAction(s, id, isHost, m, live) {
+  if (s.stage !== 'play') {
+    if (m.a === 'mix' && isHost && s.stage === 'setup') s.teams = makeTeams(s.seats);
+    else if (m.a === 'deal' && isHost) kentDeal(s);
+    return null;
+  }
+  const hand = s.hands[id];
+  const mine = teamOf(s, id);
+  if (m.a === 'swap') {
+    if (!hand.includes(m.give)) return null;
+    const i = s.table.indexOf(m.take);
+    if (i < 0) return 'Ktoś był szybszy!';
+    s.table[i] = m.give;
+    hand[hand.indexOf(m.give)] = m.take;
+    s.passed = [];
+  } else if (m.a === 'pass') {
+    s.passed = s.passed.includes(id) ? s.passed.filter((x) => x !== id) : s.passed.concat(id);
+    if (s.seats.every((x) => s.passed.includes(x) || !live.has(x))) kentRefresh(s);
+  } else if (m.a === 'kent') {
+    const team = s.teams[mine];
+    const who = team.find((x) => (x !== id || team.length === 1) && fourOf(s.hands[x]));
+    const others = s.teams.map((_, i) => i).filter((i) => i !== mine);
+    kentScore(s, { type: 'kent', by: id, ok: !!who, who: who || null, cards: who ? s.hands[who] : null }, who ? others : [mine]);
+  } else if (m.a === 'kontra' && s.teams[m.team] && m.team !== mine) {
+    const who = s.teams[m.team].find((x) => fourOf(s.hands[x]));
+    kentScore(s, { type: 'kontra', by: id, team: m.team, ok: !!who, who: who || null, cards: who ? s.hands[who] : null }, [who ? m.team : mine]);
+  }
+  return null;
+}
+
+// ---------- Dureń ----------
+function startDuren(s) {
+  const d = shuffle(deck(RANKS.slice(4)));
+  Object.assign(s, { trumpCard: d[0], deck: d, table: [], passed: [], out: 0 });
+  for (let k = 0; k < 6; k++) for (const id of s.seats) s.hands[id].push(d.pop());
+  const trump = suit(s.trumpCard);
+  const low = Object.values(s.hands).flat().filter((c) => suit(c) === trump).sort((a, b) => value(a) - value(b))[0];
+  s.attacker = Math.max(0, s.seats.findIndex((id) => s.hands[id].includes(low)));
+  s.defender = nextWithCards(s, s.attacker);
+  s.turn = s.attacker;
+}
+const beats = (s, a, d) => (suit(a) === suit(d) ? value(d) > value(a) : suit(d) === suit(s.trumpCard));
+const openPairs = (s) => s.table.filter((p) => !p.d);
+const isDefender = (s, id) => s.seats[s.defender] === id;
+function durenLegal(s, id) {
+  const hand = s.hands[id];
+  const solo = s.seats.length === 1;
+  const open = openPairs(s);
+  if (isDefender(s, id) && !(solo && !open.length)) return hand.filter((c) => open.some((p) => beats(s, p.a, c)));
+  if (!s.table.length) return s.seats[s.attacker] === id ? hand.slice() : [];
+  if (s.table.length >= 6 || open.length >= s.hands[s.seats[s.defender]].length) return [];
+  const ranks = new Set(s.table.flatMap((p) => (p.d ? [p.a, p.d] : [p.a])).map(rank));
+  return hand.filter((c) => ranks.has(rank(c)));
+}
+function endBout(s, took) {
+  const n = s.seats.length;
+  const def = s.seats[s.defender];
+  const cards = s.table.flatMap((p) => (p.d ? [p.a, p.d] : [p.a]));
+  if (took) s.hands[def].push(...cards); else s.out += cards.length;
+  log(s, def, took ? 'bierze karty: ' + cards.length : 'obronił(a) się');
+  s.table = [];
+  s.passed = [];
+  // dobieranie do 6: atakujący, reszta po kolei, broniący na końcu
+  const order = s.seats.map((_, k) => (s.attacker + k) % n).filter((i) => i !== s.defender).concat(s.defender);
+  for (const i of order) while (s.hands[s.seats[i]].length < 6 && s.deck.length) s.hands[s.seats[i]].push(s.deck.pop());
+  const left = s.seats.filter((id) => s.hands[id].length);
+  if (!left.length || (left.length === 1 && n > 1)) { s.over = true; s.loser = left[0] || null; return; }
+  s.attacker = took || !s.hands[def].length ? nextWithCards(s, s.defender) : s.defender;
+  s.defender = nextWithCards(s, s.attacker);
+  s.turn = s.attacker;
+}
+// po każdym ruchu: czy starcie już się skończyło i czyja jest kolej
+function durenSettle(s, live) {
+  if (openPairs(s).length) { s.turn = s.defender; return; }
+  const def = s.seats[s.defender];
+  const canAdd = s.seats.filter((id) => id !== def && s.hands[id].length && live.has(id));
+  if (!s.hands[def].length || s.table.length >= 6 || canAdd.every((id) => s.passed.includes(id))) return endBout(s, false);
+  s.turn = s.attacker;
+}
+function durenAction(s, id, m, live) {
+  const hand = s.hands[id];
+  if (m.a === 'play') {
+    const legal = durenLegal(s, id);
+    if (isDefender(s, id) && openPairs(s).length) {
+      const p = s.table.find((x) => x.a === m.on && !x.d);
+      if (!p || !owned(hand, m.cards, 1, true) || !beats(s, p.a, m.cards[0])) return 'Ta karta tego nie bije.';
+      remove(hand, m.cards);
+      p.d = m.cards[0];
+      s.passed = [];
+      log(s, id, 'bije ' + p.a + ' kartą ' + p.d);
+    } else {
+      if (!owned(hand, m.cards, 4, !s.table.length) || !m.cards.every((c) => legal.includes(c))) return 'Tych kart nie można teraz dołożyć.';
+      const room = Math.min(6 - s.table.length, s.hands[s.seats[s.defender]].length - openPairs(s).length);
+      if (m.cards.length > room) return 'Za dużo kart. Możesz dołożyć najwyżej: ' + room + '.';
+      remove(hand, m.cards);
+      for (const a of m.cards) s.table.push({ a, d: null });
+      log(s, id, 'atakuje ' + m.cards.join(' '));
+    }
+    durenSettle(s, live);
+  } else if (m.a === 'take' && isDefender(s, id) && openPairs(s).length) {
+    endBout(s, true);
+  } else if (m.a === 'pass' && !isDefender(s, id) && s.table.length && !openPairs(s).length) {
+    if (!s.passed.includes(id)) s.passed.push(id);
+    durenSettle(s, live);
+  }
+  return null;
+}
+
 // ---------- wejście ----------
 function skip(s) {
-  if (s.kind === 'makao') makaoNext(s);
+  if (s.kind === 'kent') { if (s.stage === 'play') kentRefresh(s); return; }
+  if (s.kind === 'duren') {
+    if (openPairs(s).length) endBout(s, true);
+    else if (s.table.length) endBout(s, false);
+    else {
+      const id = turnId(s);
+      durenAction(s, id, { a: 'play', cards: [sortHand(s.hands[id])[0]] }, new Set());
+    }
+  } else if (s.kind === 'makao') {
+    if (s.pendDraw) makaoAction(s, turnId(s), { a: 'take' });
+    else if (s.pendSkip) makaoAction(s, turnId(s), { a: 'wait' });
+    else makaoNext(s);
+  }
   else if (s.kind === 'pan') {
     if (!s.pile.length) { // ktoś musi otworzyć: 9♥ trafia na stół automatycznie
       remove(s.hands[turnId(s)], ['9H']);
@@ -310,15 +483,26 @@ function skip(s) {
   log(s, null, 'Gospodarz pominął turę.');
 }
 
-// Zwraca komunikat błędu albo null.
-function action(s, id, isHost, m) {
+// Zwraca komunikat błędu albo null. live = zbiór id połączonych graczy.
+function action(s, id, isHost, m, live) {
+  live = live || new Set(s.seats);
   if (s.over) return null;
   if (m.a === 'skip') { if (isHost) skip(s); return null; }
   if (!s.hands[id]) return null;
   if (s.kind === 'makao') return makaoAction(s, id, m);
   if (s.kind === 'pan') return panAction(s, id, m);
+  if (s.kind === 'kent') return kentAction(s, id, isHost, m, live);
+  if (s.kind === 'duren') return durenAction(s, id, m, live);
   if (s.kind === 'oszust') return oszustAction(s, id, m);
   return piotrusAction(s, id, m);
+}
+
+// Kto wygrał, a kto przegrał (do wyników wieczoru).
+function result(s) {
+  if (!s.over || s.seats.length < 2) return { win: [], lose: [] };
+  if (s.winner) return { win: [s.winner], lose: [] };
+  const lose = s.losers || (s.loser ? [s.loser] : []);
+  return { win: lose.length ? s.seats.filter((id) => !lose.includes(id)) : [], lose };
 }
 
 function view(s, id, out) {
@@ -346,6 +530,21 @@ function view(s, id, out) {
       claim: s.claim, pileN: s.pile.length, moves: s.moves, pendingWin: s.pendingWin, reveal: s.reveal,
       last: s.last && { id: s.last.id, n: s.last.cards.length },
     });
+  } else if (s.kind === 'kent') {
+    Object.assign(out, {
+      turnId: null, hand: hand.slice(), stage: s.stage, teams: s.teams, letters: s.letters, table: s.table,
+      passed: s.passed, reveal: s.reveal, losers: s.losers, four: hand.length ? fourOf(hand) : false,
+    });
+  } else if (s.kind === 'duren') {
+    const legal = s.over || !s.hands[id] ? [] : durenLegal(s, id);
+    const open = openPairs(s);
+    const defending = isDefender(s, id) && open.length > 0;
+    Object.assign(out, {
+      trumpCard: s.trumpCard, deckN: s.deck.length, table: s.table, legal,
+      attackerId: s.seats[s.attacker], defenderId: s.seats[s.defender], defending,
+      beats: defending ? Object.fromEntries(legal.map((c) => [c, open.filter((p) => beats(s, p.a, c)).map((p) => p.a)])) : {},
+      canPass: !s.over && hand.length > 0 && !isDefender(s, id) && s.table.length > 0 && !open.length && !s.passed.includes(id),
+    });
   } else if (s.kind === 'piotrus') {
     const target = s.seats[nextWithCards(s, s.turn)];
     Object.assign(out, {
@@ -355,4 +554,4 @@ function view(s, id, out) {
   }
 }
 
-module.exports = { CARD_GAMES, start, action, view, _: { makaoLegal, dropPairs } };
+module.exports = { CARD_GAMES, start, action, view, result };

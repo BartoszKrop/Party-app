@@ -27,6 +27,7 @@ const MIME = {
   '.json': 'application/json',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
 };
 
 const server = http.createServer((req, res) => {
@@ -69,6 +70,37 @@ function newCode() {
   return null;
 }
 const cleanName = (s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 18);
+// awatar: numer obrazka i koloru z listy w public/app.js
+function setAvatar(p, m) {
+  const ok = (x, n) => Number.isInteger(x) && x >= 0 && x < n;
+  if (ok(m.av, 24)) p.av = m.av;
+  if (ok(m.col, 8)) p.col = m.col;
+}
+// Kto wyszedł w trakcie gry, zostaje na liście (żeby gra znała jego imię) do następnego rozdania.
+function dropLeft(room) { room.players = room.players.filter((p) => !p.left); }
+// wyniki wieczoru: wygrana +1 pkt, przegrana +1 czaszka
+function award(room, win, lose) {
+  for (const p of room.players) {
+    if (win.includes(p.id)) p.score += 1;
+    if (lose.includes(p.id)) p.fails += 1;
+  }
+}
+function awardShow(room) {
+  const s = room.s;
+  if (!s || s.awarded) return;
+  let r = null;
+  if (cards.CARD_GAMES.includes(s.kind)) { if (s.over) r = cards.result(s); }
+  else if (s.kind === 'stol' && s.winner) {
+    const ids = Object.keys(s.roles);
+    if (ids.length > 1) r = { win: ids.filter((id) => isEvil(s.roles[id]) === (s.winner === 'zli')), lose: [] };
+  } else if (s.kind === 'agenci' && s.winner) {
+    const ids = Object.keys(s.teams);
+    if (ids.length > 1) r = { win: ids.filter((id) => s.teams[id] === s.winner), lose: [] };
+  }
+  if (!r) return;
+  s.awarded = true;
+  award(room, r.win, r.lose);
+}
 const connected = (room) => room.players.filter((p) => p.connected);
 
 function autoImpostors(n) {
@@ -103,6 +135,7 @@ function createRoom(host) {
 }
 
 function startRound(room) {
+  dropLeft(room);
   if (room.settings.game === 'wilkolak') return startWolf(room);
   if (isShow(room.settings.game)) return startShow(room);
   room.w = null;
@@ -330,7 +363,7 @@ function wolfView(room, me, v) {
 }
 
 // ---------- Narzedzia narratora (czarne, kalambury, ranking) ----------
-const SHOW_MIN = { czarne: 1, kalambury: 1, ranking: 1, stol: 1, agenci: 1, makao: 1, pan: 1, oszust: 1, piotrus: 1 };
+const SHOW_MIN = { czarne: 1, kalambury: 1, ranking: 1, stol: 1, agenci: 1, makao: 1, pan: 1, oszust: 1, piotrus: 1, kent: 1, duren: 1 };
 const isShow = (g) => Object.prototype.hasOwnProperty.call(SHOW_MIN, g);
 function minFor(game) {
   if (game === 'wilkolak') return WOLF_MIN;
@@ -343,6 +376,7 @@ function nextIn(room, key, ids) { // rotacja po graczach, bez powtorzen z rzedu
   return ids[room[key]];
 }
 function startShow(room) {
+  dropLeft(room);
   const game = room.settings.game;
   const players = connected(room);
   if (players.length < SHOW_MIN[game]) return 'Potrzeba min. ' + SHOW_MIN[game] + ' graczy.';
@@ -540,7 +574,7 @@ function view(room, me) {
     round: room.round,
     minPlayers: minFor(room.settings.game),
     players: room.players.map((p) => ({
-      id: p.id, name: p.name, connected: p.connected, score: p.score,
+      id: p.id, name: p.name, connected: p.connected, score: p.score, fails: p.fails, av: p.av, col: p.col,
       ready: !!(c && room.phase === 'play' && c.ready.has(p.id)),
       voted: !!(c && room.phase === 'vote' && c.votes[p.id]),
       imp: showRoles && c ? c.impIds.includes(p.id) : undefined,
@@ -594,7 +628,7 @@ wss.on('connection', (ws) => {
 
   function attach(p, r) {
     if (p.ws && p.ws !== ws) { try { p.ws.close(); } catch (e) { /* ignore */ } }
-    p.ws = ws; p.connected = true; player = p; room = r;
+    p.ws = ws; p.connected = true; p.left = false; player = p; room = r;
     send(ws, { t: 'joined', token: p.token, code: r.code });
   }
 
@@ -606,7 +640,8 @@ wss.on('connection', (ws) => {
     if (m.t === 'create') {
       const name = cleanName(m.name);
       if (!name) return fail('Wpisz imię.');
-      const p = { id: rid(), token: rid() + rid(), name, ws: null, connected: true, score: 0 };
+      const p = { id: rid(), token: rid() + rid(), name, ws: null, connected: true, score: 0, fails: 0, av: 0, col: 0 };
+      setAvatar(p, m);
       const r = createRoom(p);
       if (!r) return fail('Nie udało się utworzyć pokoju.');
       attach(p, r);
@@ -621,12 +656,14 @@ wss.on('connection', (ws) => {
       const same = r.players.find((p) => p.name.toLowerCase() === name.toLowerCase());
       if (same) {
         if (same.connected) return fail('Ktoś o tym imieniu już jest w pokoju.');
+        setAvatar(same, m);
         attach(same, r); // powrot po rozlaczeniu
         return broadcast(r);
       }
       if (r.phase !== 'lobby') return fail('Gra już trwa. Poczekaj na koniec rundy.');
       if (r.players.length >= MAX_PLAYERS) return fail('Pokój jest pełny.');
-      const p = { id: rid(), token: rid() + rid(), name, ws: null, connected: true, score: 0 };
+      const p = { id: rid(), token: rid() + rid(), name, ws: null, connected: true, score: 0, fails: 0, av: 0, col: 0 };
+      setAvatar(p, m);
       r.players.push(p);
       attach(p, r);
       return broadcast(r);
@@ -671,6 +708,7 @@ wss.on('connection', (ws) => {
       case 'lobby': {
         if (!isHost) return;
         room.phase = 'lobby'; room.cur = null; room.w = null; room.s = null;
+        dropLeft(room);
         break;
       }
       case 'apick': case 'asend': case 'areject': case 'aback': case 'acard': case 'akill': {
@@ -685,7 +723,7 @@ wss.on('connection', (ws) => {
       }
       case 'k': { // ruch w grze karcianej
         if (room.phase !== 'show' || !room.s || !cards.CARD_GAMES.includes(room.s.kind)) return;
-        const err = cards.action(room.s, player.id, isHost, m);
+        const err = cards.action(room.s, player.id, isHost, m, new Set(connected(room).map((p) => p.id)));
         if (err) return fail(err);
         break;
       }
@@ -798,18 +836,24 @@ wss.on('connection', (ws) => {
       }
       case 'leave': {
         const i = room.players.indexOf(player);
-        if (i >= 0) room.players.splice(i, 1);
+        player.connected = false;
+        if (i >= 0 && room.phase === 'lobby') room.players.splice(i, 1);
+        else { player.left = true; player.ws = null; }
         if (room.hostId === player.id) {
           const next = room.players.find((p) => p.connected);
           if (next) room.hostId = next.id;
         }
         send(ws, { t: 'gone' });
         const r = room; player = null; room = null;
-        if (!r.players.length) rooms.delete(r.code); else broadcast(r);
+        if (r.players.every((p) => p.left)) { rooms.delete(r.code); return; }
+        if (r.cur && (r.phase === 'play' || r.phase === 'vote')) maybeAdvance(r);
+        if (r.w) wolfProgress(r);
+        broadcast(r);
         return;
       }
       default: return;
     }
+    awardShow(room);
     broadcast(room);
   });
 
