@@ -23,8 +23,15 @@
     stol: { name: 'Okrągły Stół', desc: 'Ukryte drużyny dobrych i złych, misje i sabotaż. Od 5 do 10 osób.', short: 'Okrągły Stół' },
     agenci: { name: 'Tajni agenci', desc: 'Dwie drużyny, 25 słów. Kapitan daje jedno skojarzenie i liczbę, drużyna zgaduje. Od 4 osób.', short: 'Tajni agenci' },
   });
+  Object.assign(GAMES, {
+    makao: { name: 'Makao', desc: 'Klasyk: dokładasz do koloru lub figury, dobierasz, walczysz i krzyczysz „Makao!”. Do 8 osób.', short: 'Makao' },
+    pan: { name: 'Pan', desc: 'Pozbądź się kart, dokładając coraz wyższe. Ostatni zostaje Panem. 2–4 osoby.', short: 'Pan' },
+    oszust: { name: 'Oszust', desc: 'Kładziesz karty zakryte i mówisz, co to. Kłamać wolno, byle nie dać się złapać. Do 8 osób.', short: 'Oszust' },
+    piotrus: { name: 'Piotruś', desc: 'Ciągniecie od siebie karty i zbieracie pary. Kto zostanie z Piotrusiem? Do 8 osób.', short: 'Piotruś' },
+  });
+  const CARDS = ['makao', 'pan', 'oszust', 'piotrus'];
   GAMES.pytania.short = 'Pytania'; GAMES.slowa.short = 'Słowa'; GAMES.wilkolak.short = 'Wilkołak';
-  const SHOW = ['czarne', 'kalambury', 'ranking', 'stol', 'agenci'];
+  const SHOW = ['czarne', 'kalambury', 'ranking', 'stol', 'agenci', ...CARDS];
   const ROLES = {
     wilk: ['🐺', 'Wilkołak', 'Co noc wspólnie z innymi wilkołakami wybieracie ofiarę. W dzień udajesz niewinnego.'],
     wies: ['🧑‍🌾', 'Wieśniak', 'Nie masz mocy. Obserwuj i głosuj mądrze. Nocą dotknij kogokolwiek, żeby nikt nie wiedział, że nic nie robisz.'],
@@ -89,14 +96,19 @@
     ['czarne', '🕯️', 'Czarne historie'], ['kalambury', '🎭', 'Kalambury'],
     ['ranking', '📊', 'Ranking'], ['stol', '🛡️', 'Okrągły Stół'], ['agenci', '🕶️', 'Tajni agenci'],
   ];
+  const CARD_HUB = [['makao', '♠️', 'Makao'], ['pan', '👑', 'Pan'], ['oszust', '🤥', 'Oszust'], ['piotrus', '🃏', 'Piotruś']];
+  const tile = ([g, ico, name]) => `<button class="gt" data-go="join" data-game="${g}"><span class="ic">${ico}</span><b>${esc(name)}</b><span>${esc(GAMES[g].desc)}</span></button>`;
   function hub() {
     return `
       <h1>🎉 Gierki imprezowe</h1>
       <p class="sub">Gry na imprezę. Każdy gra na swoim telefonie.</p>
+      <div class="group">Imprezowe</div>
       <div class="grid2">
-        ${HUB.map(([g, ico, name]) => `<button class="gt" data-go="join" data-game="${g}"><span class="ic">${ico}</span><b>${esc(name)}</b><span>${esc(GAMES[g].desc)}</span></button>`).join('')}
+        ${HUB.map(tile).join('')}
         <button class="gt" data-rules="kontakt"><span class="ic">🤝</span><b>Kontakt</b><span>Tylko zasady. Gra bez aplikacji.</span></button>
-      </div>`;
+      </div>
+      <div class="group">Karciane</div>
+      <div class="grid2">${CARD_HUB.map(tile).join('')}</div>`;
   }
 
   function join() {
@@ -169,10 +181,10 @@
       <div class="card"><b>Gracze (${state.players.filter((p) => p.connected).length})</b>${playersList({ kick: host })}</div>
       ${host ? `
       <div class="card">
-        <div class="lbl">Gra</div>
+        ${[['Gry imprezowe', Object.keys(GAMES).filter((g) => !CARDS.includes(g))], ['Karciane', CARDS]].map(([label, list]) => `<div class="lbl">${label}</div>
         <div class="seg wrap">
-          ${Object.keys(GAMES).map((g) => `<button data-game="${g}" class="${s.game === g ? 'sel' : ''}">${esc(GAMES[g].short)}</button>`).join('')}
-        </div>
+          ${list.map((g) => `<button data-game="${g}" class="${s.game === g ? 'sel' : ''}">${esc(GAMES[g].short)}</button>`).join('')}
+        </div>`).join('')}
         ${SHOW.includes(s.game) ? `<p>${esc(GAMES[s.game].desc)}</p>${s.game === 'stol' ? `<div class="lbl">Parsifal i Morgana</div><div class="seg"><button data-perc="1" class="${s.percival ? 'sel' : ''}">Tak</button><button data-perc="0" class="${!s.percival ? 'sel' : ''}">Nie</button></div>` : ''}` : `        <div class="lbl">Liczba ${s.game === 'wilkolak' ? 'wilkołaków' : 'impostorów'}: ${esc(impLabel)}</div>
         <div class="seg">
           ${['auto', 1, 2, 3].map((v) => `<button data-imp="${v}" class="${s.impostors === v ? 'sel' : ''}">${v === 'auto' ? 'Auto' : v}</button>`).join('')}
@@ -328,8 +340,8 @@
   let timerBase = 0;
   function showFooter(activeId) {
     // w grach z przebiegiem nowa gra dopiero po końcu, żeby nie skasować jej przypadkiem
-    const long = state.s.kind === 'stol' || state.s.kind === 'agenci';
-    const can = (isHost() || me === activeId) && (!long || state.s.winner);
+    const long = state.s.kind === 'stol' || state.s.kind === 'agenci' || CARDS.includes(state.s.kind);
+    const can = (isHost() || me === activeId) && (!long || state.s.winner || state.s.over);
     return `${can ? `<button class="btn ghost" id="snext">${long ? 'Nowa gra' : 'Dalej: następna runda'}</button>` : ''}${isHost() ? '<button class="back" id="tolobby">Wróć do lobby</button>' : ''}`;
   }
   function secretBox(label, html) {
@@ -361,8 +373,10 @@
     if (s.kind === 'ranking') return rankingView(s);
     if (s.kind === 'stol') return tableView(s);
     if (s.kind === 'agenci') return agentsView(s);
+    if (CARDS.includes(s.kind)) return header() + window.CardsUI.html(cardsCtx()) + showFooter(null);
     return '';
   }
+  const cardsCtx = () => ({ s: state.s, me, round: state.code + state.round, isHost: isHost(), esc, nameOf, send, rerender: render });
   function rankingView(s) {
     const mine = s.rankerId === me;
     const ordered = s.order ? s.order.map((i) => s.items[i]) : null;
@@ -477,6 +491,7 @@
     }
     $app.innerHTML = html;
     bind();
+    if (!rulesFor && state && state.phase === 'show' && state.s && CARDS.includes(state.s.kind)) window.CardsUI.bind($app, cardsCtx());
   }
 
   function bind() {

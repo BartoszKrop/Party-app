@@ -8,6 +8,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 
+const cards = require('./cards');
+
 const PORT = process.env.PORT || 3000;
 const QUESTIONS = require('./data/questions.json');
 const WORDS = require('./data/words.json');
@@ -328,7 +330,7 @@ function wolfView(room, me, v) {
 }
 
 // ---------- Narzedzia narratora (czarne, kalambury, ranking) ----------
-const SHOW_MIN = { czarne: 1, kalambury: 1, ranking: 1, stol: 1, agenci: 1 };
+const SHOW_MIN = { czarne: 1, kalambury: 1, ranking: 1, stol: 1, agenci: 1, makao: 1, pan: 1, oszust: 1, piotrus: 1 };
 const isShow = (g) => Object.prototype.hasOwnProperty.call(SHOW_MIN, g);
 function minFor(game) {
   if (game === 'wilkolak') return WOLF_MIN;
@@ -353,7 +355,10 @@ function startShow(room) {
     const k = pick(idx); room.used[key].add(k); return k;
   };
   let s;
-  if (game === 'stol') {
+  if (cards.CARD_GAMES.includes(game)) {
+    s = cards.start(game, ids);
+    if (typeof s === 'string') return s;
+  } else if (game === 'stol') {
     if (players.length > 10) return 'Okrągły Stół: maks. 10 graczy.';
     s = startTable(room, ids);
   } else if (game === 'agenci') {
@@ -378,7 +383,8 @@ function startShow(room) {
 function showView(room, me, v) {
   const s = room.s;
   const out = { kind: s.kind, revealed: s.revealed };
-  if (s.kind === 'stol') tableView(s, me, out);
+  if (cards.CARD_GAMES.includes(s.kind)) cards.view(s, me.id, out);
+  else if (s.kind === 'stol') tableView(s, me, out);
   else if (s.kind === 'agenci') agentsView(s, me, out);
   else if (s.kind === 'czarne') {
     out.riddle = s.riddle; out.holderId = s.holderId;
@@ -642,7 +648,7 @@ wss.on('connection', (ws) => {
       case 'settings': {
         if (!isHost || room.phase !== 'lobby') return;
         const s = room.settings;
-        if (['pytania', 'slowa', 'wilkolak', 'czarne', 'kalambury', 'ranking', 'stol', 'agenci'].includes(m.game)) s.game = m.game;
+        if (['pytania', 'slowa', 'wilkolak', 'czarne', 'kalambury', 'ranking', 'stol', 'agenci', ...cards.CARD_GAMES].includes(m.game)) s.game = m.game;
         if (typeof m.percival === 'boolean') s.percival = m.percival;
         if (typeof m.seer === 'boolean') s.seer = m.seer;
         if (typeof m.doctor === 'boolean') s.doctor = m.doctor;
@@ -677,18 +683,26 @@ wss.on('connection', (ws) => {
         agentsAction(room, room.s, player, m);
         break;
       }
+      case 'k': { // ruch w grze karcianej
+        if (room.phase !== 'show' || !room.s || !cards.CARD_GAMES.includes(room.s.kind)) return;
+        const err = cards.action(room.s, player.id, isHost, m);
+        if (err) return fail(err);
+        break;
+      }
       case 'snext': {
         const sh = room.s;
         if (room.phase !== 'show' || !sh) return;
         const active = sh.holderId || sh.performerId || sh.rankerId;
         if (!isHost && player.id !== active) return;
+        // nowe rozdanie dopiero po końcu partii, żeby nie skasować jej przypadkiem
+        if (cards.CARD_GAMES.includes(sh.kind) && !sh.over) return;
         const err = startShow(room);
         if (err) return fail(err);
         break;
       }
       case 'sreveal': {
         const sh = room.s;
-        if (room.phase !== 'show' || !sh || sh.revealed) return;
+        if (room.phase !== 'show' || !sh || sh.revealed || cards.CARD_GAMES.includes(sh.kind)) return;
         const active = sh.holderId || sh.performerId || sh.rankerId;
         if (player.id !== active && !isHost) return;
         if (sh.kind === 'ranking' && !sh.confirmed) return fail('Najpierw zatwierdź ranking.');

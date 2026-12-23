@@ -240,7 +240,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // --- samotny gracz: kazda gra da sie wystartowac ---
   const solo = client(port); await solo.open;
   solo.send({ t: 'create', name: 'Solo' }); await wait(80);
-  for (const g of ['pytania', 'slowa', 'wilkolak', 'czarne', 'kalambury', 'ranking', 'stol', 'agenci']) {
+  for (const g of ['pytania', 'slowa', 'wilkolak', 'czarne', 'kalambury', 'ranking', 'stol', 'agenci', 'makao', 'pan', 'oszust', 'piotrus']) {
     solo.send({ t: 'lobby' }); await wait(40);
     solo.send({ t: 'settings', game: g }); await wait(40);
     solo.send({ t: 'start' }); await wait(80);
@@ -254,6 +254,84 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   solo.send({ t: 'wact', target: solo.me }); await wait(80);
   assert.notStrictEqual(solo.state.phase, 'night', 'noc sie konczy');
 
+  // --- karciane: przez serwer widac tylko wlasne karty ---
+  for (const c of cs) c.ws.close();
+  solo.send({ t: 'leave' });
+  const trio = [client(port), client(port), client(port)];
+  await Promise.all(trio.map((c) => c.open));
+  trio[0].send({ t: 'create', name: 'X' }); await wait(80);
+  for (const [i, n] of [[1, 'Y'], [2, 'Z']]) { trio[i].send({ t: 'join', code: trio[0].code, name: n }); await wait(50); }
+  trio[0].send({ t: 'settings', game: 'makao' }); await wait(40);
+  trio[0].send({ t: 'start' }); await wait(100);
+  const hands = trio.map((c) => c.state.s.hand);
+  assert(hands.every((h) => h.length === 5), 'po 5 kart');
+  assert.strictEqual(new Set(hands.flat()).size, 15, 'kazdy widzi inne karty');
+  const cur = trio.find((c) => c.me === c.state.s.turnId);
+  cur.send({ t: 'k', a: 'draw' }); await wait(60);
+  assert.strictEqual(cur.state.s.hand.length, 6, 'dobranie karty');
+  trio[0].send({ t: 'snext' }); await wait(60);
+  assert.strictEqual(trio[0].state.round, 1, 'nie da sie rozdac w trakcie partii');
+
+  fuzzCards();
+
   console.log('WSZYSTKIE TESTY OK');
   process.exit(0);
 })().catch((e) => { console.error('BLAD:', e); process.exit(1); });
+
+// Losowe partie: gry sie koncza, karty nie gina i nie dubluja sie.
+function fuzzCards() {
+  const cards = require('./cards');
+  const R = (n) => Math.floor(Math.random() * n);
+  const one = (a) => a[R(a.length)];
+  const total = { makao: 52, pan: 24, oszust: 52, piotrus: 53 };
+  const sizes = { makao: [1, 2, 5, 8], pan: [1, 2, 3, 4], oszust: [1, 2, 4, 8], piotrus: [2, 3, 8] };
+  for (const kind of cards.CARD_GAMES) {
+    for (const n of sizes[kind]) {
+      let finished = 0;
+      for (let g = 0; g < 150; g++) {
+        const ids = Array.from({ length: n }, (_, i) => 'p' + i);
+        const s = cards.start(kind, ids);
+        for (let step = 0; step < 4000 && !s.over; step++) {
+          const id = s.seats[s.turn];
+          const v = {}; cards.view(s, id, v);
+          const hand = s.hands[id];
+          if (kind === 'makao') {
+            if (s.catchable && R(2)) cards.action(s, one(ids), false, { a: R(2) ? 'makao' : 'catch' });
+            if (s.over || s.seats[s.turn] !== id) continue;
+            const before = s.moves + JSON.stringify([s.turn, s.drew, s.pile.length, hand.length, s.skips]);
+            if (v.legal.length && R(5)) {
+              const c = one(v.legal);
+              const same = s.drew ? [] : hand.filter((x) => x !== c && x.slice(0, -1) === c.slice(0, -1));
+              assert.strictEqual(cards.action(s, id, false, { a: 'play', cards: [c, ...same.slice(0, R(same.length + 1))], suit: one(['S', 'H', 'D', 'C']), rank: one(['5', '7', '10', null]) }), null);
+            } else cards.action(s, id, false, { a: s.drew ? 'pass' : s.pendDraw ? 'take' : s.pendSkip ? 'wait' : 'draw' });
+            assert.notStrictEqual(before, s.moves + JSON.stringify([s.turn, s.drew, s.pile.length, hand.length, s.skips]) + (n === 1 ? step : ''), 'makao: ruch cos zmienia');
+          } else if (kind === 'pan') {
+            if (v.legal.length && (R(8) || s.pile.length < 2)) {
+              // zwykle najnizsza pasujaca (tak graja ludzie), czasem losowa
+              const c = !s.pile.length ? '9H' : R(4) ? v.hand.find((x) => v.legal.includes(x)) : one(v.legal);
+              assert.strictEqual(cards.action(s, id, false, { a: 'play', cards: [c] }), null);
+            } else {
+              assert(s.pile.length > 1, 'pan: zawsze jest ruch');
+              cards.action(s, id, false, { a: 'take' });
+            }
+          } else if (kind === 'oszust') {
+            const checker = one(ids);
+            if (s.last && R(4) === 0) cards.action(s, checker, false, { a: 'check', n: s.moves });
+            else if (s.pendingWin) cards.action(s, id, false, { a: 'let' });
+            else cards.action(s, id, false, { a: 'play', cards: hand.slice(0, 1 + R(Math.min(4, hand.length))), rank: 'Q' });
+          } else {
+            cards.action(s, id, false, { a: 'pick', i: R(v.targetN) });
+          }
+          const all = Object.values(s.hands).flat()
+            .concat(s.kind === 'makao' ? s.pile.concat(s.deck) : s.pile || []);
+          assert.strictEqual(new Set(all).size, all.length, kind + ': duplikat karty');
+          if (kind !== 'piotrus') assert.strictEqual(all.length, total[kind], kind + ': karta zginela');
+          else assert(all.filter((c) => c === 'JK').length === 1, 'jest jeden Piotrus');
+        }
+        if (s.over) finished++;
+      }
+      assert(finished > 0, kind + ' ' + n + ': zadna partia sie nie konczy');
+      console.log('  ' + kind + ' x' + n + ': skonczone ' + finished + '/150');
+    }
+  }
+}
