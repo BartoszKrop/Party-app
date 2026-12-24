@@ -110,13 +110,34 @@
 
   // ---------- Czółko ----------
   const secs = (ms) => Math.max(0, Math.ceil(ms / 1000));
+  let wide = false; let endTap = 0; // pełny ekran u tłumaczących; „Koniec” działa po dwóch dotknięciach
+  // hasło tak duże, jak tylko się zmieści (w poziomie też, po złamaniu na wiersze)
+  function fit() {
+    const box = document.querySelector('.fitbox'); const el = box && box.firstElementChild;
+    if (!el) return;
+    let lo = 16; let hi = 600;
+    while (hi - lo > 1) {
+      const m = (lo + hi) >> 1; el.style.fontSize = m + 'px';
+      if (el.offsetWidth <= box.clientWidth && el.offsetHeight <= box.clientHeight && el.scrollWidth <= el.offsetWidth + 1) lo = m; else hi = m;
+    }
+    el.style.fontSize = lo + 'px';
+  }
+  window.addEventListener('resize', fit);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+  let lastN = 0; let hitAt = 0;
+  function hit(s) { // krótki błysk koloru po zaliczeniu albo pasie
+    if (s.words.length > lastN) hitAt = Date.now();
+    lastN = s.words.length;
+    const age = Date.now() - hitAt;
+    return s.words.length && age < 500 ? [s.words[s.words.length - 1].ok ? 'hit-ok' : 'hit-no', `style="animation-delay:${-age}ms"`] : ['', ''];
+  }
   function czolko(x, hero) {
     const { s, esc, nameOf } = x;
     const who = esc(nameOf(s.heroId));
     const front = s.mode !== 'reszta';
     if (s.stage === 'ready') {
       return hero
-        ? `<div class="note">${front ? 'Po starcie masz 3 sekundy. <b>Przyłóż telefon do czoła, ekranem do reszty.</b> Nie patrz na niego!' : 'Hasła zobaczą tylko inni, na swoich telefonach. Nie zaglądaj im w ekran!'} Oni tłumaczą, ty zgadujesz.</div><div class="dock"><button class="btn red" data-p="go">Start, 60 sekund</button></div>`
+        ? `<div class="note">${front ? 'Po starcie masz 3 sekundy. <b>Obróć telefon poziomo i przyłóż do czoła, ekranem do reszty.</b> Nie patrz na niego!' : 'Hasła zobaczą tylko inni, na swoich telefonach. Nie zaglądaj im w ekran!'} Oni tłumaczą, ty zgadujesz.</div><div class="dock"><button class="btn red" data-p="go">Start, 60 sekund</button></div>`
         : `<div class="note">Zaraz zgaduje <b>${who}</b>. Hasło zobaczysz tu, u siebie. Tłumacz bez użycia słów z hasła. Gdy zgadnie, dotknij „Zgadnięte”.</div>`;
     }
     if (s.stage === 'reveal') {
@@ -129,11 +150,18 @@
     const alone = s.seats.length === 1;
     const judge = `<div class="dock"><div class="row"><button class="btn ghost" data-word="0">Pas</button><button class="btn okb" data-word="1">Zgadnięte ✔</button></div></div>`;
     if (hero && front && !alone) {
-      return `<div class="fs head"><div class="fs-in">${count ? `<div class="bigw">${clock}<small>Telefon do czoła!</small></div>` : `<div class="fs-bar">${clock}<span class="fs-act"><button class="fs-btn" data-p="end">Koniec</button></span></div><div class="bigw"><small>${esc(s.cat)}</small><span class="${s.word.length > 14 ? 'long' : ''}">${esc(s.word)}</span></div>`}</div></div>`;
+      const [cls, st] = hit(s);
+      return `<div class="fs head ${cls}" ${st}><div class="fs-in">${count
+        ? `<div class="fitbox count"><b class="ptimer" data-clock="count">${secs(ms - 60000)}</b></div><small class="corner bl">Telefon do czoła, ekranem do reszty</small>`
+        : `<div class="fitbox"><span>${esc(s.word)}</span></div><span class="corner tl">${clock}</span><small class="corner bl">${esc(s.cat)}</small><button class="corner br" data-p="end">Koniec</button>`}</div></div>`;
+    }
+    if (wide && !count && !hero && s.inGame) {
+      const [cls, st] = hit(s);
+      return `<div class="fs head up ${cls}" ${st}><div class="upbar">${clock}<span>${esc(s.cat)}</span><button id="czsmall" aria-label="Zamknij pełny ekran">✕</button></div><div class="fitbox"><span>${esc(s.word)}</span></div><div class="uprow"><button data-word="0">Pas</button><button data-word="1">Zgadnięte</button></div></div>`;
     }
     if (count) return `<div class="card heads">${clock}<p>${hero ? 'Przygotuj się!' : 'Zaraz pojawi się hasło.'}</p></div>`;
     if (hero && !alone) return `<div class="card heads">${clock}<p>Kategoria: <b>${esc(s.cat)}</b></p><p>Zgadnięte: <b>${score}</b></p></div><button class="btn ghost" data-word="0">Pas, następne</button><button class="back" data-p="end">Zakończ wcześniej</button>`;
-    return `<div class="card heads">${clock}<p>${esc(s.cat)}</p><span class="hw">${esc(s.word)}</span><p>Zgadnięte: <b>${score}</b></p></div>${s.inGame ? judge : ''}`;
+    return `<div class="card heads">${clock}<p>${esc(s.cat)}</p><span class="hw">${esc(s.word)}</span><p>Zgadnięte: <b>${score}</b></p></div>${s.inGame ? judge : ''}${s.inGame && !hero ? '<button class="btn ghost" id="czwide">Na cały ekran</button>' : ''}`;
   }
 
   // ---------- Państwa-miasta ----------
@@ -194,12 +222,21 @@
       if (a === 'dial') return go({ a: 'ans', v: Math.round(dial) });
       if (a === 'cards') return go({ a: 'ans', cards: sel });
       if (a === 'pick') return go({ a: 'pick', i: pick });
+      if (a === 'go') x.goFullscreen(true); // musi być w chwili dotknięcia
+      if (a === 'end' && b.classList.contains('corner') && Date.now() - endTap > 2500) { // palce na telefonie przy czole
+        endTap = Date.now(); b.textContent = 'Dotknij jeszcze raz';
+        setTimeout(() => { if (b.isConnected) b.textContent = 'Koniec'; }, 2500);
+        return;
+      }
       if (a === 'skip' && !window.confirm('Przejść dalej bez czekania na resztę?')) return;
       if (a === 'swap' && !window.confirm('Wymienić wszystkie białe karty? Można to zrobić raz na grę.')) return;
       go({ a });
     });
     all('[data-word]', (b) => go({ a: 'word', ok: b.dataset.word === '1', n: s.words.length }));
     all('[data-bad]', (b) => go({ a: 'bad', i: Number(b.dataset.bad), key: b.dataset.key }));
+    all('#czwide', () => { wide = true; x.goFullscreen(false); rerender(); });
+    all('#czsmall', () => { wide = false; x.leaveFullscreen(); rerender(); });
+    fit();
     const fields = [...root.querySelectorAll('[data-pm]')];
     fields.forEach((f, i) => {
       f.addEventListener('input', () => { draft[i] = f.value; });
