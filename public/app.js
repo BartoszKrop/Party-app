@@ -132,9 +132,13 @@
     kalambury: 'Pokaż hasło bez słów', ranking: 'Zgadnij, jak to ułożył', stol: 'Misje, zdrajcy i Merlin', agenci: 'Dwie drużyny, jedno skojarzenie', kontakt: 'Same zasady, bez telefonu',
     makao: 'Klasyk z walką i żądaniami', pan: 'Zrzuć karty, nie zostań Panem', kent: 'Pary i tajne znaki', oszust: 'Kłam albo sprawdzaj', duren: 'Atak, obrona i atut', piotrus: 'Nie zostań z Piotrusiem',
   };
+  // każda gra ma swój kolor: kafelek, nagłówek, zakryta karta
+  const TINT = { fala: '#3ed6c4', zdanie: '#ff7a70', milion: '#ffd166', czolko: '#ffa24d', panstwa: '#7cb3ff', pytania: '#a78bff', slowa: '#f79be0', wilkolak: '#a9b4e8',
+    czarne: '#ff7a70', kalambury: '#6fdc8c', ranking: '#ffd166', stol: '#ffa24d', agenci: '#7cb3ff', kontakt: '#3ed6c4' };
+  const tint = (g) => `--c:${TINT[g] || '#5fd6a0'}`;
   let howMany = 0; // filtr „ile was jest”, 0 = bez filtra
   const fits = (g) => !howMany || (howMany >= META[g][0] && (howMany <= META[g][1]));
-  const tile = (g) => `<button class="gt ${CARDS.includes(g) ? 'c-card' : 'c-party'}" ${g === 'kontakt' ? 'data-rules="kontakt"' : `data-go="join" data-game="${g}"`}><span class="ic">${UI.icon(g)}</span><b>${g === 'kontakt' ? 'Kontakt' : esc(GAMES[g].name)}</b><span class="tl">${esc(TAGLINE[g])}</span>${metaLine(g)}</button>`;
+  const tile = (g) => `<button class="gt ${CARDS.includes(g) ? 'c-card' : 'c-party'}" style="${tint(g)}" ${g === 'kontakt' ? 'data-rules="kontakt"' : `data-go="join" data-game="${g}"`}><span class="ic">${UI.icon(g)}</span><b>${g === 'kontakt' ? 'Kontakt' : esc(GAMES[g].name)}</b><span class="tl">${esc(TAGLINE[g])}</span>${metaLine(g)}</button>`;
   function hub() {
     const sec = (label, list) => { const l = list.filter(fits); return l.length ? `<h2 class="group">${label}</h2><div class="grid2">${l.map(tile).join('')}</div>` : ''; };
     return `
@@ -152,8 +156,8 @@
     const g = GAMES[pickedGame];
     return `
       <button class="back" data-go="hub">← Wróć</button>
-      ${joinOnly ? '<h1>Dołącz do gry</h1><p class="sub">Wpisz imię i kod z telefonu gospodarza.</p>' : `<h1>${esc(g.name)}</h1>
-      <p class="sub">${esc(g.desc)}</p>${metaLine(pickedGame)}
+      ${joinOnly ? '<h1>Dołącz do gry</h1><p class="sub">Wpisz imię i kod z telefonu gospodarza.</p>' : `<div class="lid ${CARDS.includes(pickedGame) ? 'c-card' : ''}">${UI.icon(pickedGame)}<h1>${esc(g.name)}</h1>
+      <p>${esc(g.desc)}</p>${metaLine(pickedGame)}</div>
       ${rulesBtn(pickedGame)}`}
       <div class="card">
         <div class="lbl">Twoje imię i postać</div>
@@ -182,10 +186,11 @@
       ${window.RULES[key]}
       <button class="btn ghost" id="rulesback2">Rozumiem, wracam</button>`;
   }
-  const rulesBtn = (g) => `<button class="btn ghost" data-rules="${g}">📖 Jak grać? Pełne zasady</button>`;
+  const rulesBtn = (g) => `<button class="btn ghost" data-rules="${g}">Jak grać? Pełne zasady</button>`;
 
   // ---------- widoki w pokoju ----------
   const isHost = () => state && state.hostId === me;
+  const ava = (id) => UI.avatar(state.players.find((x) => x.id === id));
   const nameOf = (id) => { const p = state.players.find((x) => x.id === id); return p ? p.name : '?'; };
 
   // trwa partia, której szkoda byłoby przypadkiem skasować
@@ -197,7 +202,7 @@
   function header() {
     const g = state.settings.game;
     const b = (id, ic, label, extra) => `<button class="hb" ${id ? `id="${id}"` : ''} ${extra || ''} aria-label="${label}" title="${label}">${UI.icon(ic)}</button>`;
-    return `<div class="hd ${CARDS.includes(g) ? 'c-card' : 'c-party'}"><span class="ic">${UI.icon(g)}</span><div class="ht"><b>${esc(GAMES[g].name)}</b><small>${esc(state.code)}${state.round ? ' · runda ' + state.round : ''}</small></div>${isHost() && state.phase !== 'lobby' ? b('hlobby', 'home', 'Lobby') : ''}${b('', 'book', 'Zasady', `data-rules="${g}"`)}${b('sound', UI.soundOn() ? 'bell' : 'mute', UI.soundOn() ? 'Wyłącz dźwięk' : 'Włącz dźwięk')}${b('leave', 'exit', 'Wyjdź')}</div>${state.watching ? '<div class="note">👀 Oglądasz tę partię. Zagrasz od następnej.</div>' : ''}`;
+    return `<div class="hd"><div class="ht"><b>${esc(GAMES[g].name)}</b><small>${esc(state.code)}${state.round ? ' · runda ' + state.round : ''}</small></div>${isHost() && state.phase !== 'lobby' ? b('hlobby', 'home', 'Lobby') : ''}${b('', 'book', 'Zasady', `data-rules="${g}"`)}${b('sound', UI.soundOn() ? 'bell' : 'mute', UI.soundOn() ? 'Wyłącz dźwięk' : 'Włącz dźwięk')}${b('leave', 'exit', 'Wyjdź')}</div>${state.watching ? '<div class="note">👀 Oglądasz tę partię. Zagrasz od następnej.</div>' : ''}`;
   }
 
   // wyniki z całego wieczoru
@@ -232,19 +237,16 @@
     const impLabel = s.impostors === 'auto' ? 'auto (' + state.impostorsNow + ')' : s.impostors;
     return `
       ${header()}
-      <div class="card">
-        <div class="lbl" style="text-align:center">Kod pokoju</div>
-        <div class="code-big">${esc(state.code)}</div>
-        ${UI.qr(link)}
-        <p style="text-align:center">Zeskanuj aparatem albo wpisz kod na stronie.</p>
-        <div class="row">${navigator.share ? '<button class="btn ghost" id="share">Wyślij link</button>' : ''}<button class="btn ghost" id="copy">Skopiuj link</button></div>
+      <div class="card invite">${UI.qr(link)}
+        <div><div class="lbl">Kod pokoju</div><div class="code-big">${esc(state.code)}</div>
+        ${navigator.share ? '<button class="btn ghost" id="share">Wyślij link</button>' : '<button class="btn ghost" id="copy">Skopiuj link</button>'}</div>
       </div>
       <div class="card"><b>Gracze (${state.players.filter((p) => p.connected).length})</b>${playersList({ kick: host })}</div>
       ${host ? `
       <div class="card">
         ${[['Gry imprezowe', PARTY.filter((g) => GAMES[g])], ['Karciane', CARDS]].map(([label, list]) => `<div class="lbl">${label}</div>
         <div class="pickg ${list === CARDS ? 'c-card' : 'c-party'}">
-          ${list.map((g) => `<button data-game="${g}" class="${s.game === g ? 'sel' : ''}">${UI.icon(g)}${esc(GAMES[g].short)}</button>`).join('')}
+          ${list.map((g) => `<button data-game="${g}" style="${tint(g)}" class="${s.game === g ? 'sel' : ''}">${UI.icon(g)}${esc(GAMES[g].short)}</button>`).join('')}
         </div>`).join('')}
         ${SHOW.includes(s.game) ? `<p>${esc(GAMES[s.game].desc)}</p>${s.game === 'stol' ? `<div class="lbl">Parsifal i Morgana</div><div class="seg"><button data-perc="1" class="${s.percival ? 'sel' : ''}">Tak</button><button data-perc="0" class="${!s.percival ? 'sel' : ''}">Nie</button></div>` : ''}${s.game === 'milion' ? `<div class="lbl">Karty</div><div class="seg">${[['mix', 'Mieszane'], ['milion', 'Milion'], ['dycha', '10/10']].map(([v, n]) => `<button data-mode="${v}" class="${s.milionMode === v ? 'sel' : ''}">${n}</button>`).join('')}</div>` : ''}${s.game === 'czolko' ? `<div class="lbl">Gdzie widać hasło?</div><div class="seg">${[['czolo', 'Na telefonie przy czole'], ['reszta', 'Tylko u reszty']].map(([v, n]) => `<button data-cmode="${v}" class="${s.czolkoMode === v ? 'sel' : ''}">${n}</button>`).join('')}</div>` : ''}${s.game === 'panstwa' ? `<div class="lbl">Kategorie</div><div class="seg">${[['klasyk', 'Klasyczne'], ['impreza', 'Imprezowe']].map(([v, n]) => `<button data-pmode="${v}" class="${s.panstwaMode === v ? 'sel' : ''}">${n}</button>`).join('')}</div>` : ''}` : `        <div class="lbl">Liczba ${s.game === 'wilkolak' ? 'wilkołaków' : 'impostorów'}: ${esc(impLabel)}</div>
         <div class="seg">
@@ -262,9 +264,10 @@
           <button data-knows="0" class="${!s.impostorKnows ? 'sel' : ''}">Nie</button>
         </div>` : ''}
  `}
-        ${sizeNote(s.game)}
-        <div class="err">${esc(err)}</div>
-        <button class="btn red" id="start" ${state.players.filter((p) => p.connected).length < state.minPlayers ? 'disabled' : ''}>Start</button>
+        ${sizeNote(s.game)}${rulesBtn(s.game)}
+      </div>
+      <div class="dock"><div class="err">${esc(err)}</div>
+        <button class="btn red" id="start" ${state.players.filter((p) => p.connected).length < state.minPlayers ? 'disabled' : ''}>Start: ${esc(GAMES[s.game].name)}</button>
         ${state.players.filter((p) => p.connected).length < state.minPlayers ? `<p>Potrzeba min. ${state.minPlayers} graczy.</p>` : ''}
       </div>` : `<p style="text-align:center">Czekamy, aż ${esc(nameOf(state.hostId))} zacznie grę…</p>`}${evening()}`;
   }
@@ -274,7 +277,7 @@
   function secretCard() {
     const c = state.card;
     if (!revealed) {
-      return `<div class="secret ${flipCls()}" id="secret"><div class="lab">Twoja karta</div><div class="hid">👆 Dotknij, żeby zobaczyć<br><small>(upewnij się, że nikt nie patrzy)</small></div></div>`;
+      return `<div class="secret shut ${flipCls()}" id="secret"><div class="lab">Twoja karta</div><div class="hid">Dotknij, żeby zobaczyć<br><small>Upewnij się, że nikt nie patrzy</small></div></div>`;
     }
     const isQ = c.game === 'pytania';
     return `<div class="secret ${flipCls()}" id="secret">
@@ -299,7 +302,7 @@
       <div class="card">
         <b>${isQ ? 'Kolejność odpowiedzi' : 'Kolejność skojarzeń'} · runda mówienia ${sr}</b>
         <p>${isQ ? 'Każdy odpowiada na głos na swoje pytanie.' : 'Każdy mówi na głos jedno słowo-skojarzenie.'} Impostorów w grze: <b>${state.nImp}</b>.</p>
-        <ol class="order">${state.order.map((id) => `<li class="${id === me ? 'me' : ''}">${esc(nameOf(id))}${id === me ? ' (ty)' : ''}</li>`).join('')}</ol>
+        <ol class="order">${state.order.map((id) => `<li class="${id === me ? 'me' : ''}">${ava(id)}${esc(nameOf(id))}${id === me ? ' (ty)' : ''}</li>`).join('')}</ol>
       </div>
       <button class="btn red" id="ready">${mine && mine.ready ? '✔ Gotowy do głosowania (cofnij)' : 'Gotowy do głosowania'}</button>
       <p style="text-align:center">Gotowych: ${readyN}/${state.order.filter((id) => (state.players.find((p) => p.id === id) || {}).connected).length}. Głosowanie rusza, gdy więcej niż połowa jest gotowa.</p>
@@ -313,7 +316,7 @@
       <h2>Kto jest impostorem?</h2>
       <p>Impostorów w grze: <b>${state.nImp}</b>. Wyleci osoba z największą liczbą głosów. Remis = nikt.</p>
       ${state.inRound ? state.players.filter((p) => p.id !== me && p.connected && state.order.includes(p.id)).map((p) => `
-        <button class="vote ${mine === p.id ? 'sel' : ''}" data-vote="${esc(p.id)}">${esc(p.name)}${p.voted ? '<span class="v">✔ zagłosował</span>' : ''}</button>`).join('') : ''}
+        <button class="vote ${mine === p.id ? 'sel' : ''}" data-vote="${esc(p.id)}">${UI.avatar(p)}${esc(p.name)}${p.voted ? '<span class="v">✔ zagłosował</span>' : ''}</button>`).join('') : ''}
       <p style="text-align:center">Zagłosowało: ${state.players.filter((p) => p.voted).length}/${state.order ? state.players.filter((p) => p.connected && state.order.includes(p.id)).length : state.players.filter((p) => p.connected).length}. Głos można zmienić do końca głosowania.</p>
       ${isHost() ? '<button class="back" id="endvote">⏭ Nie czekaj na resztę (gdy ktoś się zawiesił)</button>' : ''}`;
   }
@@ -345,7 +348,7 @@
   function roleLine(id) { const r = state.w.roles && state.w.roles[id]; return r ? ' ' + ROLES[r][0] + ' ' + ROLES[r][1] : ''; }
   function wSecret() {
     const w = state.w; const R = ROLES[w.role];
-    if (!revealed) return `<div class="secret ${flipCls()}" id="secret"><div class="lab">Twoja rola</div><div class="hid">👆 Dotknij, żeby zobaczyć<br><small>(upewnij się, że nikt nie patrzy)</small></div></div>`;
+    if (!revealed) return `<div class="secret shut ${flipCls()}" id="secret"><div class="lab">Twoja rola</div><div class="hid">Dotknij, żeby zobaczyć<br><small>Upewnij się, że nikt nie patrzy</small></div></div>`;
     let extra = '';
     if (w.mates && w.mates.length > 1) extra += `<div class="hint">Twoja wataha: ${w.mates.filter((i) => i !== me).map((i) => esc(wn(i))).join(', ')}</div>`;
     if (w.matePicks && Object.keys(w.matePicks).length) extra += `<div class="hint">Wybory wilków: ${Object.entries(w.matePicks).map(([i, t]) => esc(wn(i)) + ' → ' + esc(wn(t))).join(', ')}</div>`;
@@ -369,7 +372,7 @@
     return `${header()}<h2>🌙 Noc ${w.night}</h2>
       <div class="card thinkbox"><b id="think">${think ? left : 'Teraz!'}</b><p>${think ? 'Sprawdź rolę i zastanów się. Potem <b>wszyscy naraz</b> klikają.' : '<b>Każdy</b> musi teraz kogoś dotknąć, także wieśniacy.'}</p></div>${wSecret()}
       ${w.acted ? `<div class="card" style="text-align:center">✔ Wybrałeś: <b>${esc(wn(w.myTarget))}</b>. Czekamy na resztę (${doneN}/${aliveN}).<br><small style="color:var(--mut)">Możesz zmienić wybór, dopóki wszyscy nie skończą.</small></div>` : `<div class="lbl">Wybierz osobę${think ? ' (za chwilę)' : ' (każdy musi coś wybrać)'}</div>`}
-      ${targets.map((p) => `<button class="vote ${think ? 'wait' : ''} ${w.myTarget === p.id ? 'sel' : ''}" ${think ? 'disabled' : `data-wact="${esc(p.id)}"`}>${esc(p.name)}${p.id === me ? ' (ty)' : ''}</button>`).join('')}
+      ${targets.map((p) => `<button class="vote ${think ? 'wait' : ''} ${w.myTarget === p.id ? 'sel' : ''}" ${think ? 'disabled' : `data-wact="${esc(p.id)}"`}>${UI.avatar(p)}${esc(p.name)}${p.id === me ? ' (ty)' : ''}</button>`).join('')}
       ${isHost() && !think ? skipBtn : ''}`;
   }
   function wDay() {
@@ -388,7 +391,7 @@
   function wVote() {
     const w = state.w;
     return `${header()}<h2>🗳️ Kogo wieszamy?</h2><p>Wilkołaków w grze: <b>${w.nWolves}</b>. Remis = nikt nie ginie.</p>
-      ${w.dead ? wSpectator() : state.players.filter((p) => p.alive && p.id !== me).map((p) => `<button class="vote ${w.myVote === p.id ? 'sel' : ''}" data-wvote="${esc(p.id)}">${esc(p.name)}${p.voted ? '<span class="v">✔</span>' : ''}</button>`).join('')}
+      ${w.dead ? wSpectator() : state.players.filter((p) => p.alive && p.id !== me).map((p) => `<button class="vote ${w.myVote === p.id ? 'sel' : ''}" data-wvote="${esc(p.id)}">${UI.avatar(p)}${esc(p.name)}${p.voted ? '<span class="v">✔</span>' : ''}</button>`).join('')}
       <p style="text-align:center">Zagłosowało: ${state.players.filter((p) => p.voted).length}/${state.players.filter((p) => p.alive && p.connected).length}</p>${isHost() ? skipBtn : ''}`;
   }
   function wLynch() {
@@ -418,7 +421,7 @@
     return `${done ? evening() : ''}${can ? `<button class="btn ${long ? 'red' : 'ghost'}" id="snext">${long ? 'Jeszcze raz' : 'Dalej: następna runda'}</button>` : ''}${isHost() ? '<button class="back" id="tolobby">Wróć do lobby</button>' : ''}`;
   }
   function secretBox(label, html) {
-    if (!revealed) return `<div class="secret ${flipCls()}" id="secret"><div class="lab">${esc(label)}</div><div class="hid">👆 Dotknij, żeby zobaczyć<br><small>(upewnij się, że nikt nie patrzy)</small></div></div>`;
+    if (!revealed) return `<div class="secret shut ${flipCls()}" id="secret"><div class="lab">${esc(label)}</div><div class="hid">Dotknij, żeby zobaczyć<br><small>Upewnij się, że nikt nie patrzy</small></div></div>`;
     return `<div class="secret ${flipCls()}" id="secret"><div class="lab">${esc(label)}</div>${html}<div class="lab" style="margin-top:6px">Dotknij, żeby ukryć</div></div>`;
   }
   function showPhase() {
@@ -450,7 +453,7 @@
     if (ROUNDS.includes(s.kind)) return header() + window.PartyUI.html(cardsCtx()) + showFooter(null);
     return '';
   }
-  const cardsCtx = () => ({ s: state.s, me, round: state.code + state.round, isHost: isHost(), esc, nameOf, send, rerender: render, emoji: (id) => UI.AV[(state.players.find((p) => p.id === id) || {}).av || 0], ava: (id) => UI.avatar(state.players.find((p) => p.id === id)), live: state.players.filter((p) => p.connected).map((p) => p.id), left: () => (endsAt === null ? null : endsAt - Date.now()) });
+  const cardsCtx = () => ({ s: state.s, me, round: state.code + state.round, isHost: isHost(), esc, nameOf, send, rerender: render, goFullscreen, leaveFullscreen, emoji: (id) => UI.AV[(state.players.find((p) => p.id === id) || {}).av || 0], ava: (id) => UI.avatar(state.players.find((p) => p.id === id)), live: state.players.filter((p) => p.connected).map((p) => p.id), left: () => (endsAt === null ? null : endsAt - Date.now()) });
   function rankingView(s) {
     const mine = s.rankerId === me;
     const ordered = s.order ? s.order.map((i) => s.items[i]) : null;
@@ -459,7 +462,7 @@
       body = `<div class="card"><div class="lbl">Ranking ${esc(nameOf(s.rankerId))}</div><ol class="order">${ordered.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div>`;
     } else if (mine) {
       body = `<div class="card"><div class="lbl">Ułóż po swojemu (tylko ty to widzisz)</div>
-        <ol class="order">${ordered.map((x, i) => `<li style="justify-content:space-between"><span style="flex:1">${esc(x)}</span>${s.confirmed ? '' : `<span><button class="back" data-rmove="${i}:-1">▲</button><button class="back" data-rmove="${i}:1">▼</button></span>`}</li>`).join('')}</ol></div>
+        <ol class="order">${ordered.map((x, i) => `<li style="justify-content:space-between"><span style="flex:1">${esc(x)}</span>${s.confirmed ? '' : `<span><button class="arr" aria-label="Wyżej" data-rmove="${i}:-1">▲</button><button class="arr" aria-label="Niżej" data-rmove="${i}:1">▼</button></span>`}</li>`).join('')}</ol></div>
         <button class="btn ${s.confirmed ? 'ghost' : 'red'}" id="rconfirm">${s.confirmed ? '✎ Jeszcze zmieniam' : 'Zatwierdź ranking'}</button>
         ${s.confirmed ? '<button class="btn red" id="sreveal">Pokaż ranking wszystkim</button>' : ''}`;
     } else {
@@ -489,7 +492,7 @@
     let body = '';
     if (s.stage === 'pick') {
       body = `<div class="card"><b>Lider: ${esc(nameOf(s.leaderId))}</b><p>Wybiera ${size} os. na misję. Potem wszyscy głosują na skład na głos (kciuk w górę albo w dół).</p>
-        ${s.seats.map((id) => `<button class="vote ${s.team.includes(id) ? 'sel' : ''}" ${lead ? `data-apick="${esc(id)}"` : 'disabled'}>${esc(nameOf(id))}${s.team.includes(id) ? '<span class="v">w składzie</span>' : ''}</button>`).join('')}
+        ${s.seats.map((id) => `<button class="vote ${s.team.includes(id) ? 'sel' : ''}" ${lead ? `data-apick="${esc(id)}"` : 'disabled'}>${ava(id)}${esc(nameOf(id))}${s.team.includes(id) ? '<span class="v">w składzie</span>' : ''}</button>`).join('')}
         ${lead ? `<button class="btn red" id="asend" ${s.team.length === size ? '' : 'disabled'}>Skład przyjęty, ruszamy</button><button class="btn ghost" id="areject">Skład odrzucony (${s.rejects}/5)</button>` : `<p>Odrzucone składy z rzędu: ${s.rejects}/5</p>`}</div>`;
     } else if (s.stage === 'quest') {
       const mine = s.team.includes(me);
@@ -499,7 +502,7 @@
         ${lead ? '<button class="back" id="aback">Cofnij do wyboru składu</button>' : ''}</div>`;
     } else if (s.stage === 'assassin') {
       body = s.role === 'zabojca'
-        ? `<div class="card"><b>Kto jest Merlinem?</b>${s.seats.filter((id) => id !== me && !s.sees.includes(id)).map((id) => `<button class="vote" data-akill="${esc(id)}">${esc(nameOf(id))}</button>`).join('')}</div>`
+        ? `<div class="card"><b>Kto jest Merlinem?</b>${s.seats.filter((id) => id !== me && !s.sees.includes(id)).map((id) => `<button class="vote" data-akill="${esc(id)}">${ava(id)}${esc(nameOf(id))}</button>`).join('')}</div>`
         : '<div class="card" style="text-align:center"><b>Trzy misje udane!</b><p>Źli mają ostatnią szansę: zabójca wskazuje Merlina.</p></div>';
     } else {
       body = `<div class="res"><div class="em">${s.winner === 'zli' ? '😈' : '🏰'}</div><h2>${s.winner === 'zli' ? 'Źli wygrywają!' : 'Dobrzy wygrywają!'}</h2><p>${esc(s.reason)}</p></div>`;
@@ -546,6 +549,14 @@
       ${showFooter(null)}`;
   }
 
+  function goFullscreen(landscape) {
+    // iPhone nie ma pełnego ekranu w przeglądarce; wtedy wystarcza sama nakładka
+    try {
+      const p = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+      if (p) p.then(() => (landscape && screen_().lock ? screen_().lock('landscape') : null)).catch(() => {});
+    } catch (e) { /* ignore */ }
+  }
+  const screen_ = () => window.screen.orientation || {};
   function leaveFullscreen() {
     try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (e) { /* ignore */ }
   }
@@ -590,6 +601,10 @@
     } else {
       html = { hub, join }[screen]();
     }
+    const shown = rulesFor || (state ? state.settings.game : screen === 'join' && !joinOnly ? pickedGame : '');
+    document.body.style.setProperty('--c', shown ? TINT[shown] || '#5fd6a0' : '#a78bff');
+    const czolko = state && state.phase === 'show' && state.s && state.s.kind === 'czolko' && state.s.stage !== 'reveal';
+    if (!full && !czolko) leaveFullscreen();
     $app.innerHTML = html;
     const viewKey = rulesFor || (state ? state.phase + state.round : screen);
     if (viewKey !== wasView) { // łagodne przejście tylko przy zmianie ekranu
@@ -650,9 +665,7 @@
     each('gsel', (i) => { gsel = Number(i); render(); });
     on('gopen', () => { if (gsel >= 0) send({ t: 'gopen', i: gsel }); gsel = -1; });
     on('fson', () => {
-      full = true; render();
-      // iPhone nie ma pełnego ekranu w przeglądarce; wtedy wystarcza sama nakładka
-      try { const p = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); if (p) p.catch(() => {}); } catch (e) { /* ignore */ }
+      full = true; render(); goFullscreen(false);
     });
     on('fsoff', () => { full = false; leaveFullscreen(); render(); });
     for (const t of ['asend', 'areject', 'aback', 'gend', 'gteam', 'gcap']) on(t, () => send({ t }));
