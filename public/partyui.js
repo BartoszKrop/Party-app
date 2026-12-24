@@ -1,8 +1,9 @@
 'use strict';
-// Widok gier rundowych: Na jednej fali, Milion ale…, Dokończ zdanie.
+// Widok gier rundowych: Na jednej fali, Milion ale…, Dokończ zdanie, Czółko, Państwa-miasta.
 (function () {
   let key = ''; let since = 0;
   let dial = 50; let dragging = false; let sel = []; let pick = -1;
+  let draft = []; let sent = {}; // Państwa-miasta: co wpisuję i co już dotarło na serwer
 
   // ruch tylko na początku etapu; odświeżenie ekranu nie zaczyna go od nowa
   const move = (cls, i) => {
@@ -12,19 +13,25 @@
 
   function html(x) {
     const { s, me, esc, nameOf, ava } = x;
-    const k = x.round + ':' + s.no + ':' + s.stage + ':' + (s.text || s.scale.join());
-    if (k !== key) { key = k; since = Date.now(); sel = []; pick = -1; if (s.stage === 'answer') dial = 50; }
+    const k = x.round + ':' + s.no + ':' + s.stage + ':' + (s.text || (s.scale ? s.scale.join() : s.letter || ''));
+    if (k !== key) { key = k; since = Date.now(); sel = []; pick = -1; if (s.stage === 'answer') { dial = 50; if (s.kind === 'panstwa') { draft = s.cats.map((_, i) => s.mine[i] || ''); sent = {}; } } }
+    if (s.kind === 'panstwa') return panstwa(x) + ending(x) + points(x);
     const hero = s.heroId === me;
-    const role = { fala: 'Podpowiada', milion: 'Wybiera', zdanie: 'Sędzia' }[s.kind];
+    const role = { fala: 'Podpowiada', milion: 'Wybiera', zdanie: 'Sędzia', czolko: 'Zgaduje' }[s.kind];
     const top = `<div class="rnd"><span>${ava(s.heroId)}</span><div><small>${role} · ${s.total ? `runda ${s.no} z ${s.total}` : `gramy do ${s.goal} pkt`}</small><b>${esc(nameOf(s.heroId))}${hero ? ' (ty)' : ''}</b></div></div>`;
-    const body = { fala, milion, zdanie }[s.kind](x, hero);
+    const body = { fala, milion, zdanie, czolko }[s.kind](x, hero);
     const need = s.kind === 'milion' || s.seats.length === 1 ? s.seats : s.seats.filter((id) => id !== s.heroId);
     const wait = s.stage === 'answer' ? `<div class="waits">${need.map((id) => `<span class="${s.done.includes(id) ? 'ok' : ''} ${x.live.includes(id) ? '' : 'away'}">${ava(id)}</span>`).join('')}<small>gotowe: ${s.done.length}/${need.length}</small></div>` : '';
     const next = s.stage === 'reveal' && !s.over ? (x.isHost || hero ? '<div class="dock"><button class="btn red" data-p="next">Następna runda</button></div>' : '<p style="text-align:center">Zaraz następna runda…</p>') : '';
-    const end = s.over ? `<div class="res"><div class="em">🏆</div><h2>${s.win.length ? (s.win.length > 1 ? 'Wygrywają: ' : 'Wygrywa: ') + s.win.map((id) => esc(nameOf(id))).join(', ') : 'Koniec gry!'}</h2></div>` : '';
-    const table = s.stage === 'reveal' || s.stage === 'answer' ? `<div class="card"><b>Punkty w tej grze</b><ol class="board">${s.seats.slice().sort((a, b) => s.pts[b] - s.pts[a]).map((id) => `<li>${ava(id)}<span class="pn">${esc(nameOf(id))}</span>${s.gain[id] ? `<span class="gain">+${s.gain[id]}</span>` : ''}<span class="sc">${s.pts[id]}</span></li>`).join('')}</ol></div>` : '';
     const skip = x.isHost && !s.over && s.stage !== 'reveal' ? '<button class="back" data-p="skip">⏭ Nie czekaj na resztę (gdy ktoś się zawiesił)</button>' : '';
-    return `${end}${top}${body}${wait}${next}${table}${skip}`;
+    return `${ending(x)}${top}${body}${wait}${next}${points(x)}${skip}`;
+  }
+  function ending({ s, esc, nameOf }) {
+    return s.over ? `<div class="res"><div class="em">🏆</div><h2>${s.win.length ? (s.win.length > 1 ? 'Wygrywają: ' : 'Wygrywa: ') + s.win.map((id) => esc(nameOf(id))).join(', ') : 'Koniec gry!'}</h2></div>` : '';
+  }
+  function points({ s, esc, nameOf, ava }) {
+    if (!['reveal', 'answer', 'ready'].includes(s.stage)) return '';
+    return `<div class="card"><b>Punkty w tej grze</b><ol class="board">${s.seats.slice().sort((a, b) => s.pts[b] - s.pts[a]).map((id) => `<li>${ava(id)}<span class="pn">${esc(nameOf(id))}</span>${s.gain[id] ? `<span class="gain">+${s.gain[id]}</span>` : ''}<span class="sc">${s.pts[id]}</span></li>`).join('')}</ol></div>`;
   }
 
   // ---------- Na jednej fali ----------
@@ -101,6 +108,74 @@
     return `${red(chosen >= 0 ? s.entries[chosen].cards : null)}<div class="note">${hero ? 'Czytaj odpowiedzi na głos. Dotknij karty, żeby zobaczyć ją w zdaniu, i wybierz najśmieszniejszą.' : `Wybiera: <b>${esc(nameOf(s.heroId))}</b>. Nie zdradzaj, która karta jest twoja.`}</div>${list}${hero ? `<div class="dock"><button class="btn red" data-p="pick" ${pick >= 0 ? '' : 'disabled'}>Ta wygrywa</button></div>` : ''}`;
   }
 
+  // ---------- Czółko ----------
+  const secs = (ms) => Math.max(0, Math.ceil(ms / 1000));
+  function czolko(x, hero) {
+    const { s, esc, nameOf } = x;
+    const who = esc(nameOf(s.heroId));
+    const front = s.mode !== 'reszta';
+    if (s.stage === 'ready') {
+      return hero
+        ? `<div class="note">${front ? 'Po starcie masz 3 sekundy. <b>Przyłóż telefon do czoła, ekranem do reszty.</b> Nie patrz na niego!' : 'Hasła zobaczą tylko inni, na swoich telefonach. Nie zaglądaj im w ekran!'} Oni tłumaczą, ty zgadujesz.</div><div class="dock"><button class="btn red" data-p="go">Start, 60 sekund</button></div>`
+        : `<div class="note">Zaraz zgaduje <b>${who}</b>. Hasło zobaczysz tu, u siebie. Tłumacz bez użycia słów z hasła. Gdy zgadnie, dotknij „Zgadnięte”.</div>`;
+    }
+    if (s.stage === 'reveal') {
+      const ok = s.words.filter((w) => w.ok).length;
+      return `<div class="res"><p>${who} zgaduje:</p><h2 class="huge">${ok}</h2></div>${s.words.length ? `<div class="card"><ul class="players">${s.words.map((w) => `<li><span class="pn">${esc(w.word)}</span><span class="${w.ok ? 'gain' : 'fl'}">${w.ok ? '✔' : 'pas'}</span></li>`).join('')}</ul></div>` : ''}`;
+    }
+    const ms = x.left(); const count = ms > 60000;
+    const score = s.words.filter((w) => w.ok).length;
+    const clock = `<b class="ptimer" data-clock="${count ? 'count' : 'left'}">${secs(count ? ms - 60000 : ms)}</b>`;
+    const alone = s.seats.length === 1;
+    const judge = `<div class="dock"><div class="row"><button class="btn ghost" data-word="0">Pas</button><button class="btn okb" data-word="1">Zgadnięte ✔</button></div></div>`;
+    if (hero && front && !alone) {
+      return `<div class="fs head"><div class="fs-in">${count ? `<div class="bigw">${clock}<small>Telefon do czoła!</small></div>` : `<div class="fs-bar">${clock}<span class="fs-act"><button class="fs-btn" data-p="end">Koniec</button></span></div><div class="bigw"><small>${esc(s.cat)}</small><span class="${s.word.length > 14 ? 'long' : ''}">${esc(s.word)}</span></div>`}</div></div>`;
+    }
+    if (count) return `<div class="card heads">${clock}<p>${hero ? 'Przygotuj się!' : 'Zaraz pojawi się hasło.'}</p></div>`;
+    if (hero && !alone) return `<div class="card heads">${clock}<p>Kategoria: <b>${esc(s.cat)}</b></p><p>Zgadnięte: <b>${score}</b></p></div><button class="btn ghost" data-word="0">Pas, następne</button><button class="back" data-p="end">Zakończ wcześniej</button>`;
+    return `<div class="card heads">${clock}<p>${esc(s.cat)}</p><span class="hw">${esc(s.word)}</span><p>Zgadnięte: <b>${score}</b></p></div>${s.inGame ? judge : ''}`;
+  }
+
+  // ---------- Państwa-miasta ----------
+  function panstwa(x) {
+    const { s, me, esc, nameOf, ava } = x;
+    const top = `<div class="letter"><b>${esc(s.letter)}</b><div><small>runda ${s.no} z ${s.total}</small>${s.stage === 'answer' ? '<span class="ptimer" data-clock="stop"></span>' : s.stage === 'check' ? '<b>Sprawdzamy</b>' : '<b>Punkty</b>'}</div></div>`;
+    if (s.stage === 'answer') {
+      const waits = `<div class="waits">${s.seats.map((id) => `<span class="${s.done.includes(id) ? 'ok' : ''} ${x.live.includes(id) ? '' : 'away'}">${ava(id)}</span>`).join('')}<small>gotowe: ${s.done.length}/${s.seats.length}</small></div>`;
+      const host = x.isHost ? `${s.canReroll ? '<button class="btn ghost" data-p="reroll">Inna litera</button>' : ''}<button class="back" data-p="skip">⏭ Kończymy pisanie teraz</button>` : '';
+      if (!s.inGame) return top + waits + host;
+      const fin = s.done.includes(me);
+      return `${top}<div class="card pm">${s.cats.map((c, i) => `<label><span>${esc(c)}</span><input data-pm="${i}" data-no="${s.no}${esc(s.letter)}" maxlength="40" value="${esc(draft[i] || '')}" placeholder="${esc(s.letter)}…" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="next"></label>`).join('')}</div>
+        ${fin ? '<p style="text-align:center">✔ Gotowe. Możesz jeszcze poprawiać, dopóki leci czas.</p>' : `<button class="btn red" id="pmstop">${s.done.length ? 'Gotowe' : 'STOP!'}</button>`}${waits}${host}`;
+    }
+    const shown = s.stage === 'check';
+    const table = s.cats.map((c, i) => `<div class="card pmc"><div class="lbl">${esc(c)}</div>${s.table[i].map((g) => {
+      const own = g.ids.includes(me); const voted = g.votes.includes(me);
+      return `<div class="pmr ${g.ok ? '' : 'no'}"><div><b>${esc(g.text)}</b><small>${g.ids.map((id) => esc(nameOf(id))).join(', ')}${g.letter ? '' : ' · zła litera'}</small></div><span class="${g.pts ? 'gain' : 'fl'}">${g.pts}</span>${shown && s.inGame && !own && g.letter ? `<button class="${voted ? 'on' : ''}" data-bad="${i}" data-key="${esc(g.key)}" aria-label="Nie uznaję: ${esc(g.text)}">👎${g.votes.length ? ' ' + g.votes.length : ''}</button>` : g.votes.length ? `<span class="fl">👎 ${g.votes.length}</span>` : ''}</div>`;
+    }).join('') || '<p>Nikt nic nie wpisał.</p>'}</div>`).join('');
+    const go = s.over ? '' : x.isHost ? `<div class="dock"><button class="btn red" data-p="next">${shown ? 'Zatwierdź punkty' : 'Następna litera'}</button></div>` : `<p style="text-align:center">${shown ? 'Gospodarz zatwierdzi punkty.' : 'Zaraz następna litera…'}</p>`;
+    return shown ? `${top}<div class="note">Coś nie pasuje? Dotknij 👎. Odpowiedź odpada, gdy nie uzna jej ponad połowa pozostałych.</div>${table}${go}` : `${top}${go}`;
+  }
+  // dosyła wpisane słowa; co chwilę i zawsze tuż przed końcem czasu
+  function flush(s, send) {
+    if (s.stage !== 'answer' || !s.inGame) return;
+    draft.forEach((v, i) => {
+      const k = s.no + s.letter + i;
+      if ((sent[k] === undefined ? s.mine[i] || '' : sent[k]) === v) return;
+      sent[k] = v; send({ t: 'p', a: 'draft', i, v, no: s.no, l: s.letter });
+    });
+  }
+  function tick(state, ms, send) {
+    const s = state.phase === 'show' && state.s;
+    if (!s) return;
+    if (s.kind === 'panstwa' && draft.length) flush(s, send);
+    const el = document.querySelector('.ptimer');
+    if (!el) return;
+    if (el.dataset.clock === 'stop') el.textContent = ms === null ? 'Wypełnij wszystko i wciśnij STOP' : `STOP! Zostało ${secs(ms)} s`;
+    else if (ms !== null) el.textContent = String(secs(ms > 60000 ? ms - 60000 : ms));
+    el.classList.toggle('hot', ms !== null && ms <= 10000);
+  }
+
   function bind(root, x) {
     const { s, send, rerender } = x;
     const all = (q, fn) => root.querySelectorAll(q).forEach((b) => b.addEventListener('click', () => fn(b)));
@@ -123,6 +198,17 @@
       if (a === 'swap' && !window.confirm('Wymienić wszystkie białe karty? Można to zrobić raz na grę.')) return;
       go({ a });
     });
+    all('[data-word]', (b) => go({ a: 'word', ok: b.dataset.word === '1', n: s.words.length }));
+    all('[data-bad]', (b) => go({ a: 'bad', i: Number(b.dataset.bad), key: b.dataset.key }));
+    const fields = [...root.querySelectorAll('[data-pm]')];
+    fields.forEach((f, i) => {
+      f.addEventListener('input', () => { draft[i] = f.value; });
+      f.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (fields[i + 1]) fields[i + 1].focus(); else f.blur(); } });
+    });
+    all('#pmstop', () => {
+      if (document.activeElement) document.activeElement.blur(); // chowa klawiaturę i pozwala odświeżyć ekran
+      flush(s, send); go({ a: 'stop' });
+    });
     const svg = document.getElementById('dial');
     if (!svg || !s.answers || s.mine !== null) return;
     const aim = (e) => {
@@ -138,5 +224,11 @@
     for (const t of ['pointerup', 'pointercancel']) svg.addEventListener(t, () => { if (dragging) { dragging = false; rerender(); } });
   }
 
-  window.PartyUI = { html, bind, busy: () => dragging && !!document.getElementById('dial') };
+  // Podczas pisania nie przebudowujemy ekranu, bo telefon schowałby klawiaturę.
+  function busy(state) {
+    if (dragging && document.getElementById('dial')) return true;
+    const a = document.activeElement; const s = state && state.phase === 'show' && state.s;
+    return !!(a && a.dataset && a.dataset.pm !== undefined && s && s.kind === 'panstwa' && s.stage === 'answer' && a.dataset.no === s.no + s.letter);
+  }
+  window.PartyUI = { html, bind, busy, tick };
 })();

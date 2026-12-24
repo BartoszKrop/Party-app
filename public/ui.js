@@ -14,6 +14,8 @@
     fala: '<path d="M2.500 18a9.500 9.500 0 0 1 19 0Z"/><path d="m12 18 4.500-6"/><path d="M12 5.500V3M4.500 9 3 7.500M19.500 9 21 7.500"/>',
     milion: '<circle cx="12" cy="12" r="9"/><path d="M8.500 16V8.500l3.500 4 3.500-4V16"/>',
     zdanie: '<rect x="3" y="4" width="11" height="15" rx="2"/><path d="M17 6.500l2.300.6a2 2 0 0 1 1.400 2.400l-2.300 9a2 2 0 0 1-2.400 1.400"/><path d="M6 8.500h5M6 14.500h1.500M9.500 14.500H11"/>',
+    czolko: '<rect x="4" y="2.500" width="16" height="8" rx="2"/><path d="M8.500 6.500h7"/><path d="M6 13.500a6 7.500 0 0 0 12 0"/><path d="M9.500 14v.01M14.500 14v.01M10 17.300c1.200.9 2.800.9 4 0"/>',
+    panstwa: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3.800 6 3.800 9s-.8 6-3.800 9c-3-3-3.800-6-3.800-9S9 6 12 3Z"/>',
     kontakt: '<circle cx="8.500" cy="12" r="5.500"/><circle cx="15.500" cy="12" r="5.500"/>',
     makao: '<rect x="4.500" y="2.500" width="15" height="19" rx="2.500"/><path d="M12 7s-4 3-4 5.300c0 2 2.600 2.500 4 .7 1.400 1.800 4 1.300 4-.7C16 10 12 7 12 7ZM12 13v3.500M10.500 16.500h3"/>',
     pan: '<path d="M3 7.500 7.500 12 12 4.500 16.500 12 21 7.500 19 18H5Z"/><path d="M5 21h14"/>',
@@ -76,6 +78,8 @@
   const buzz = (p) => { try { if (soundOn && navigator.vibrate) navigator.vibrate(p); } catch (e) { /* ignore */ } };
   const myTurn = () => { tones([[660, 0, 0.14], [880, 0.12, 0.22]]); buzz([60, 50, 90]); };
   const finale = () => { tones([[523, 0, 0.16], [659, 0.13, 0.16], [784, 0.26, 0.16], [1047, 0.39, 0.4]]); buzz(200); };
+  const ding = (ok) => { tones(ok ? [[784, 0, 0.1], [1175, 0.08, 0.18]] : [[330, 0, 0.16]]); buzz(ok ? 60 : 25); };
+  const buzzer = () => { tones([[220, 0, 0.25], [196, 0.22, 0.5]]); buzz([200, 80, 200]); };
   const toggleSound = () => { soundOn = !soundOn; ls.set('pa_sound', soundOn ? '1' : '0'); if (soundOn) myTurn(); };
 
   // ---------- niegasnący ekran ----------
@@ -115,5 +119,5 @@
     return qrCache[text];
   }
 
-  window.UI = { icon, avatar, AV, COL, mine, setMine, myTurn, finale, toggleSound, soundOn: () => soundOn, wake, confetti, qr };
+  window.UI = { icon, avatar, AV, COL, mine, setMine, myTurn, finale, ding, buzzer, toggleSound, soundOn: () => soundOn, wake, confetti, qr };
 })();
