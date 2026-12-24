@@ -6,7 +6,7 @@ Mini hubik gier imprezowych, każdy gra na swoim telefonie.
 - **Impostor: słowa** – impostor ma inne słowo niż reszta; w 1. rundzie dostaje skojarzenie do powiedzenia.
 - **Wilkołak** – telefon jako narrator: wilkołaki, wieśniacy, widząca, lekarz; noc, dzień, głosowanie.
 - **Czarne historie** – jedna osoba zna rozwiązanie zagadki, reszta pyta na „tak/nie”.
-- **Kalambury** – hasło widzi tylko pokazujący, kolejka rotuje, jest 60-sekundowy odliczacz.
+- **Kalambury** – hasło widzi tylko pokazujący, kolejka rotuje, 60 sekund od odkrycia hasła, punkty za zgadnięcie.
 - **Ranking** – jedna osoba układa ranking po cichu (może zmieniać, zatwierdza, pokazuje), reszta zgaduje.
 - **Okrągły Stół** – ukryte role (Merlin, Parsifal, Zabójca, Morgana), misje i sabotaż, 5–10 osób. Głosowanie na skład na głos.
 - **Tajni agenci** – dwie drużyny, plansza 25 słów, kapitanowie widzą klucz. Od 4 osób.
@@ -15,6 +15,8 @@ Mini hubik gier imprezowych, każdy gra na swoim telefonie.
 Rundowe (logika w `party.js`, widok w `public/partyui.js`):
 - **Na jednej fali** – ukryty punkt na skali i jedno skojarzenie (`data/fala.json`: `[lewy, prawy]`).
 - **Milion, ale…** – milion albo 10/10 z haczykiem (`data/milion.json`: `{ "milion": [], "dycha": [] }`).
+- **Czółko** – 60 sekund zgadywania, hasła z `data/kalambury.json`.
+- **Państwa-miasta** – litera, sześć kategorii (`data/panstwa.json`), STOP i wspólne sprawdzanie.
 - **Dokończ zdanie** – czerwone zdania z luką `____`, białe odpowiedzi w mianowniku (`data/zdania.json`: `{ "zdania": [], "odpowiedzi": [] }`).
 
 Karciane (logika w `cards.js`, widok w `public/cardsui.js`, każdy widzi tylko swoje karty):

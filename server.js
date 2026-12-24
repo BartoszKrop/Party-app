@@ -6,6 +6,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const { WebSocketServer } = require('ws');
 
 const cards = require('./cards');
@@ -16,6 +17,7 @@ const QUESTIONS = require('./data/questions.json');
 const WORDS = require('./data/words.json');
 const RIDDLES = require('./data/riddles.json');
 const CHARADES = require('./data/kalambury.json');
+const CHARADE_WORDS = CHARADES.flatMap((c) => c.w.map((word) => ({ cat: c.cat, word })));
 const RANKINGS = require('./data/rankings.json');
 const AGENT_WORDS = require('./data/agenci.json');
 
@@ -31,17 +33,41 @@ const MIME = {
   '.woff2': 'font/woff2',
 };
 
+// Pliki strony trzymamy w pamięci, spakowane. Przeglądarka za każdym razem pyta, czy ma aktualną
+// wersję (ETag), więc po wdrożeniu nikt nie widzi starej, a niezmienione pliki nie lecą drugi raz.
+const FILES = new Map();
+(function load(dir) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const file = path.join(dir, e.name);
+    if (e.isDirectory()) { load(file); continue; }
+    const ext = path.extname(file);
+    const raw = fs.readFileSync(file);
+    const packed = ['.html', '.js', '.css', '.svg', '.json'].includes(ext);
+    FILES.set('/' + path.relative(PUBLIC, file).split(path.sep).join('/'), {
+      raw, gz: packed ? zlib.gzipSync(raw, { level: 9 }) : null, br: packed ? zlib.brotliCompressSync(raw) : null,
+      tag: crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16),
+      type: MIME[ext] || 'application/octet-stream',
+      cache: ext === '.woff2' ? 'public, max-age=31536000, immutable' : 'no-cache',
+    });
+  }
+})(PUBLIC);
+
 const server = http.createServer((req, res) => {
-  let urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+  let urlPath;
+  try { urlPath = decodeURIComponent((req.url || '/').split('?')[0]); } catch (e) { res.writeHead(400); return res.end('400'); }
   if (urlPath === '/health') { res.writeHead(200); return res.end('ok'); }
-  if (urlPath === '/') urlPath = '/index.html';
-  const file = path.normalize(path.join(PUBLIC, urlPath));
-  if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
-  fs.readFile(file, (err, data) => {
-    if (err) { res.writeHead(404); return res.end('404'); }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
-    res.end(data);
-  });
+  const f = FILES.get(urlPath === '/' ? '/index.html' : urlPath);
+  if (!f) { res.writeHead(404); return res.end('404'); }
+  const accept = String(req.headers['accept-encoding'] || '');
+  const enc = f.br && /\bbr\b/.test(accept) ? 'br' : f.gz && /\bgzip\b/.test(accept) ? 'gzip' : '';
+  const etag = `"${f.tag}${enc && '-' + enc}"`;
+  const head = { 'Content-Type': f.type, 'Cache-Control': f.cache, ETag: etag, Vary: 'Accept-Encoding' };
+  if (String(req.headers['if-none-match'] || '').includes(f.tag)) { res.writeHead(304, head); return res.end(); }
+  if (enc) head['Content-Encoding'] = enc;
+  const body = enc === 'br' ? f.br : enc ? f.gz : f.raw;
+  head['Content-Length'] = body.length;
+  res.writeHead(200, head);
+  res.end(req.method === 'HEAD' ? undefined : body);
 });
 
 const wss = new WebSocketServer({ server, maxPayload: 4096 });
@@ -50,6 +76,7 @@ const wss = new WebSocketServer({ server, maxPayload: 4096 });
 const rooms = new Map();
 const MAX_PLAYERS = 16;
 const MIN_PLAYERS = 1;
+const THINK_MS = Number(process.env.WOLF_THINK_MS || 10000); // Wilkołak: czas na zastanowienie w nocy
 
 const rid = () => crypto.randomBytes(6).toString('hex');
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -123,6 +150,27 @@ function partySettle(room) {
   if (room.phase === 'show' && room.s && party.PARTY_GAMES.includes(room.s.kind)) { party.settle(room.s, liveIds(room)); awardShow(room); }
 }
 
+// Ktoś wszedł w trakcie: gdzie się da, gra od razu, w reszcie ogląda do następnego rozdania.
+function joinRunning(room, id) {
+  const s = room.phase === 'show' && room.s;
+  if (!s) return;
+  if (party.PARTY_GAMES.includes(s.kind)) party.addSeat(s, id);
+  else if (s.kind === 'agenci' && !s.winner && !s.teams[id]) {
+    const n = (t) => Object.values(s.teams).filter((x) => x === t).length;
+    const t = n('r') <= n('b') ? 'r' : 'b';
+    s.teams[id] = t;
+    if (!s.caps[t]) s.caps[t] = id;
+  }
+}
+function watching(room, id) {
+  const s = room.s;
+  if (room.phase === 'play' || room.phase === 'vote') return !room.cur.cards[id];
+  if (['night', 'day', 'wvote', 'wlynch'].includes(room.phase)) return !room.w.roles[id];
+  if (room.phase !== 'show' || !s) return false;
+  if (s.seats) return !s.seats.includes(id);
+  return !!s.teams && !s.teams[id];
+}
+
 // ---------- rooms ----------
 function createRoom(host) {
   const code = newCode();
@@ -130,8 +178,9 @@ function createRoom(host) {
   const room = {
     code,
     hostId: host.id,
+    ownerId: host.id, // komu oddać koronę, gdy wróci po zerwaniu połączenia
     phase: 'lobby', // lobby | play | vote | result
-    settings: { game: 'pytania', impostors: 'auto', impostorKnows: true, seer: true, doctor: true, percival: true, milionMode: 'mix' },
+    settings: { game: 'pytania', impostors: 'auto', impostorKnows: true, seer: true, doctor: true, percival: true, milionMode: 'mix', czolkoMode: 'czolo', panstwaMode: 'klasyk' },
     players: [host],
     round: 0,
     usedQ: new Set(),
@@ -196,7 +245,7 @@ function startRound(room) {
 function maybeAdvance(room) {
   const c = room.cur;
   if (!c) return;
-  const alive = connected(room);
+  const alive = connected(room).filter((p) => c.cards[p.id]); // bez tych, co doszli w trakcie
   if (room.phase === 'play') {
     if (alive.length && c.ready.size > alive.length / 2) toVote(room);
   } else if (room.phase === 'vote') {
@@ -252,7 +301,7 @@ function startWolf(room) {
   room.cur = null;
   room.w = {
     roles, alive: new Set(ids), night: 1, acts: {}, seerResult: null,
-    deaths: [], ready: new Set(), votes: {}, lynch: null, winner: null,
+    deaths: [], ready: new Set(), votes: {}, lynch: null, winner: null, thinkUntil: Date.now() + THINK_MS,
   };
   room.phase = 'night';
   return null;
@@ -272,6 +321,7 @@ function wolfFinish(room) {
   w.winner = wolfWinner(room);
   if (w.winner) {
     for (const p of room.players) {
+      if (!w.roles[p.id]) continue;
       const isW = w.roles[p.id] === 'wilk';
       if ((w.winner === 'wilk') === isW) p.score += 1;
     }
@@ -340,11 +390,13 @@ function wolfProgress(room) {
 function wolfView(room, me, v) {
   const w = room.w;
   const myRole = w.roles[me.id];
+  const out = !myRole; // doszedł w trakcie: ogląda, ale ról nie widzi
   const dead = !w.alive.has(me.id);
-  const showAll = dead || room.phase === 'wend';
+  const showAll = (dead && !out) || room.phase === 'wend';
   v.w = {
     role: myRole,
-    dead,
+    dead, out,
+    thinkMs: room.phase === 'night' ? Math.max(0, w.thinkUntil - Date.now()) : 0,
     night: w.night,
     alive: [...w.alive],
     acted: !!w.acts[me.id],
@@ -362,6 +414,7 @@ function wolfView(room, me, v) {
   };
   v.players.forEach((p) => {
     p.alive = w.alive.has(p.id);
+    p.out = !w.roles[p.id];
     p.done = room.phase === 'night' ? !!w.acts[p.id] : undefined;
     p.ready = room.phase === 'day' ? w.ready.has(p.id) : false;
     p.voted = room.phase === 'wvote' ? !!w.votes[p.id] : false;
@@ -372,7 +425,7 @@ function wolfView(room, me, v) {
 }
 
 // ---------- Narzedzia narratora (czarne, kalambury, ranking) ----------
-const SHOW_MIN = { czarne: 1, kalambury: 1, ranking: 1, stol: 1, agenci: 1, makao: 1, pan: 1, oszust: 1, piotrus: 1, kent: 1, duren: 1, fala: 1, milion: 1, zdanie: 1 };
+const SHOW_MIN = { czarne: 1, kalambury: 1, ranking: 1, stol: 1, agenci: 1, makao: 1, pan: 1, oszust: 1, piotrus: 1, kent: 1, duren: 1, fala: 1, milion: 1, zdanie: 1, czolko: 1, panstwa: 1 };
 const isShow = (g) => Object.prototype.hasOwnProperty.call(SHOW_MIN, g);
 function minFor(game) {
   if (game === 'wilkolak') return WOLF_MIN;
@@ -412,10 +465,11 @@ function startShow(room) {
     s = startAgents(ids);
   } else if (game === 'czarne') {
     const item = RIDDLES[fresh('czarne', RIDDLES)];
-    s = { kind: game, riddle: item.riddle, solution: item.solution, holderId: pick(ids), revealed: false };
+    s = { kind: game, riddle: item.riddle, solution: item.solution, holderId: nextIn(room, 'holdIdx', ids), revealed: false };
   } else if (game === 'kalambury') {
-    const cat = CHARADES[fresh('kal', CHARADES)];
-    s = { kind: game, cat: cat.cat, word: pick(cat.w), performerId: nextIn(room, 'perfIdx', ids), startedAt: Date.now(), revealed: false };
+    const item = CHARADE_WORDS[fresh('kal', CHARADE_WORDS)];
+    // zegar rusza dopiero, gdy pokazujący odkryje hasło
+    s = { kind: game, cat: item.cat, word: item.word, performerId: nextIn(room, 'perfIdx', ids), startedAt: null, guessed: null, revealed: false };
   } else if (game === 'ranking') {
     const item = RANKINGS[fresh('rank', RANKINGS)];
     s = { kind: game, title: item.title, items: item.items.slice(), rankerId: nextIn(room, 'rankIdx', ids),
@@ -438,7 +492,7 @@ function showView(room, me, v) {
     out.riddle = s.riddle; out.holderId = s.holderId;
     if (me.id === s.holderId || s.revealed) out.solution = s.solution;
   } else if (s.kind === 'kalambury') {
-    out.cat = s.cat; out.performerId = s.performerId; out.ageMs = Date.now() - s.startedAt;
+    out.cat = s.cat; out.performerId = s.performerId; out.ageMs = s.startedAt ? Date.now() - s.startedAt : null; out.guessed = s.guessed;
     if (me.id === s.performerId || s.revealed) out.word = s.word;
   } else if (s.kind === 'ranking') {
     out.title = s.title; out.items = s.items; out.rankerId = s.rankerId; out.confirmed = s.confirmed;
@@ -586,6 +640,7 @@ function view(room, me) {
     hostId: room.hostId,
     settings: room.settings,
     round: room.round,
+    watching: watching(room, me.id),
     minPlayers: minFor(room.settings.game),
     players: room.players.map((p) => ({
       id: p.id, name: p.name, connected: p.connected, score: p.score, fails: p.fails, av: p.av, col: p.col,
@@ -624,7 +679,20 @@ function view(room, me) {
 function send(ws, obj) {
   if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
 }
+// Gry z zegarem: serwer sam kończy etap, gdy minie czas.
+function schedule(room) {
+  clearTimeout(room.timer);
+  const s = room.phase === 'show' && room.s;
+  if (!s || !s.endAt) return;
+  room.timer = setTimeout(() => {
+    if (room.s !== s || room.phase !== 'show' || !s.endAt) return;
+    party.expire(s);
+    awardShow(room);
+    broadcast(room);
+  }, Math.max(0, s.endAt - Date.now()));
+}
 function broadcast(room) {
+  schedule(room);
   room.lastActive = Date.now();
   for (const p of room.players) {
     if (p.connected && p.ws) send(p.ws, { t: 'state', me: p.id, room: view(room, p) });
@@ -635,6 +703,7 @@ function broadcast(room) {
 wss.on('connection', (ws) => {
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
+  ws.on('error', () => { /* zła lub za duża wiadomość: bez tego padłby cały serwer */ });
   let player = null;
   let room = null;
 
@@ -643,10 +712,15 @@ wss.on('connection', (ws) => {
   function attach(p, r) {
     if (p.ws && p.ws !== ws) { try { p.ws.close(); } catch (e) { /* ignore */ } }
     p.ws = ws; p.connected = true; p.left = false; player = p; room = r;
+    if (r.ownerId === p.id) r.hostId = p.id;
     send(ws, { t: 'joined', token: p.token, code: r.code });
   }
 
+  // błąd w jednej grze nie może wyłączyć serwera i skasować wszystkich pokoi
   ws.on('message', (raw) => {
+    try { handle(raw); } catch (e) { console.error('blad obslugi wiadomosci:', e); }
+  });
+  function handle(raw) {
     let m;
     try { m = JSON.parse(raw); } catch (e) { return; }
     if (!m || typeof m.t !== 'string') return;
@@ -674,12 +748,12 @@ wss.on('connection', (ws) => {
         attach(same, r); // powrot po rozlaczeniu
         return broadcast(r);
       }
-      if (r.phase !== 'lobby') return fail('Gra już trwa. Poczekaj na koniec rundy.');
-      if (r.players.length >= MAX_PLAYERS) return fail('Pokój jest pełny.');
+      if (r.players.filter((p) => !p.left).length >= MAX_PLAYERS) return fail('Pokój jest pełny.');
       const p = { id: rid(), token: rid() + rid(), name, ws: null, connected: true, score: 0, fails: 0, av: 0, col: 0 };
       setAvatar(p, m);
       r.players.push(p);
       attach(p, r);
+      joinRunning(r, p.id);
       return broadcast(r);
     }
 
@@ -701,6 +775,8 @@ wss.on('connection', (ws) => {
         const s = room.settings;
         if (['pytania', 'slowa', 'wilkolak', 'czarne', 'kalambury', 'ranking', 'stol', 'agenci', ...cards.CARD_GAMES, ...party.PARTY_GAMES].includes(m.game)) s.game = m.game;
         if (['mix', 'milion', 'dycha'].includes(m.milionMode)) s.milionMode = m.milionMode;
+        if (['czolo', 'reszta'].includes(m.czolkoMode)) s.czolkoMode = m.czolkoMode;
+        if (['klasyk', 'impreza'].includes(m.panstwaMode)) s.panstwaMode = m.panstwaMode;
         if (typeof m.percival === 'boolean') s.percival = m.percival;
         if (typeof m.seer === 'boolean') s.seer = m.seer;
         if (typeof m.doctor === 'boolean') s.doctor = m.doctor;
@@ -740,6 +816,7 @@ wss.on('connection', (ws) => {
         if (room.phase !== 'show' || !room.s || !party.PARTY_GAMES.includes(room.s.kind)) return;
         const err = party.action(room.s, player.id, isHost, m, liveIds(room));
         if (err) return fail(err);
+        if (m.a === 'draft') return; // wpisywanie nie odświeża ekranu innym
         break;
       }
       case 'k': { // ruch w grze karcianej
@@ -768,6 +845,21 @@ wss.on('connection', (ws) => {
         sh.revealed = true;
         break;
       }
+      case 'kstart': {
+        const sh = room.s;
+        if (room.phase !== 'show' || !sh || sh.kind !== 'kalambury' || sh.performerId !== player.id || sh.startedAt) return;
+        sh.startedAt = Date.now();
+        break;
+      }
+      case 'kguess': { // kto zgadł: punkt dla niego i dla pokazującego
+        const sh = room.s;
+        if (room.phase !== 'show' || !sh || sh.kind !== 'kalambury' || sh.revealed || sh.performerId !== player.id) return;
+        const who = room.players.find((p) => p.id === m.id && p.id !== player.id);
+        if (!who) return;
+        sh.guessed = who.id; sh.revealed = true;
+        who.score += 1; player.score += 1;
+        break;
+      }
       case 'rorder': {
         const sh = room.s;
         if (room.phase !== 'show' || !sh || sh.kind !== 'ranking' || sh.rankerId !== player.id || sh.confirmed || sh.revealed) return;
@@ -787,6 +879,7 @@ wss.on('connection', (ws) => {
       case 'wact': {
         const w = room.w;
         if (room.phase !== 'night' || !w || !w.alive.has(player.id)) return;
+        if (Date.now() < w.thinkUntil) return; // wszyscy klikają dopiero po czasie na zastanowienie
         if (!w.alive.has(m.target)) return;
         const hasOther = [...w.alive].some((id) => w.roles[id] !== 'wilk');
         if (hasOther && w.roles[player.id] === 'wilk' && w.roles[m.target] === 'wilk') return fail('Wilkołaki nie jedzą swoich.');
@@ -807,6 +900,19 @@ wss.on('connection', (ws) => {
         room.phase = 'wvote'; w.votes = {};
         break;
       }
+      case 'wskip': { // gospodarz nie czeka na kogoś, kto się zawiesił
+        const w = room.w;
+        if (!isHost || !w) return;
+        if (room.phase === 'night' && Date.now() >= w.thinkUntil) resolveNight(room);
+        else if (room.phase === 'wvote') resolveLynch(room);
+        else return;
+        break;
+      }
+      case 'endvote': {
+        if (!isHost || room.phase !== 'vote' || !c) return;
+        finishVote(room);
+        break;
+      }
       case 'wvote': {
         const w = room.w;
         if (room.phase !== 'wvote' || !w || !w.alive.has(player.id)) return;
@@ -819,6 +925,7 @@ wss.on('connection', (ws) => {
         const w = room.w;
         if (!isHost || room.phase !== 'wlynch' || !w) return;
         w.night += 1; w.acts = {}; w.seerResult = null; w.deaths = [];
+        w.thinkUntil = Date.now() + THINK_MS;
         room.phase = 'night';
         break;
       }
@@ -864,6 +971,7 @@ wss.on('connection', (ws) => {
           const next = room.players.find((p) => p.connected);
           if (next) room.hostId = next.id;
         }
+        if (room.ownerId === player.id) room.ownerId = room.hostId;
         send(ws, { t: 'gone' });
         const r = room; player = null; room = null;
         if (r.players.every((p) => p.left)) { rooms.delete(r.code); return; }
@@ -877,7 +985,7 @@ wss.on('connection', (ws) => {
     }
     awardShow(room);
     broadcast(room);
-  });
+  }
 
   ws.on('close', () => {
     if (!player || !room) return;

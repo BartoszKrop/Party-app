@@ -66,6 +66,7 @@
 
   function hand(x, mine) {
     const { s } = x;
+    if (!s.seats.includes(x.me)) return ''; // tylko ogląda
     const legal = s.legal || null;
     const cards = s.hand.map((c) => {
       const picked = sel.includes(c);
@@ -85,7 +86,7 @@
     if (s.suit) notes.push(`As żąda koloru: <b class="suit${red(s.suit)}">${SYM[s.suit]}</b>`);
     if (s.ask) notes.push(`Walet żąda: <b>${s.ask}</b>`);
     const table = `<div class="felt">${backs(s.deckN)}${drop(s.top, 'big')}</div>${notes.map((n) => `<div class="note">${n}</div>`).join('')}`;
-    const call = !s.catchable ? '' : s.catchable === me
+    const call = !s.catchable || !s.seats.includes(me) ? '' : s.catchable === me
       ? '<button class="btn red shout" data-k="makao">📣 MAKAO!</button>'
       : `<button class="btn ghost" data-k="catch">👀 ${esc(nameOf(s.catchable))} nie powiedział(a) „Makao”!</button>`;
     let act = '';
@@ -126,7 +127,7 @@
     const { s, me, esc, nameOf } = x;
     const table = `<div class="felt">${s.pileN ? backs(s.pileN) : ''}<div class="claim">${s.claim ? `Teraz zgłaszamy<strong>${s.claim}</strong>` : 'Nowa kolejka:<br>zaczynający wybiera wartość'}</div></div>`;
     const lastTxt = s.last ? `<div class="note">${esc(nameOf(s.last.id))} położył(a): <b>${s.last.n} × „${s.claim}”</b></div>` : '';
-    const check = s.last && s.last.id !== me ? `<button class="btn shout" data-k="check">🚨 Oszust! Sprawdzam</button>` : '';
+    const check = s.last && s.last.id !== me && s.seats.includes(me) ? `<button class="btn shout" data-k="check">🚨 Oszust! Sprawdzam</button>` : '';
     const pending = s.pendingWin ? `<div class="note">🏁 ${esc(nameOf(s.pendingWin))} nie ma już kart. Ostatnia szansa, żeby sprawdzić!</div>` : '';
     let act = '';
     if (mine) {
@@ -182,7 +183,7 @@
         ${s.over ? `<div class="res"><h2>K-E-N-T! Przegrywają: ${names(s.losers)}</h2></div>`
           : x.isHost ? '<button class="btn red" data-k="deal">Następne rozdanie</button>' : '<p style="text-align:center">Czekamy na gospodarza…</p>'}`;
     }
-    if (my < 0) return board + '<p>Rozdanie trwa. Dołączysz w następnej grze.</p>';
+    if (my < 0) return board + '<p>Rozdanie trwa.</p>';
     if (!s.hand.includes(sel[0])) sel = [];
     if (!s.table.includes(take)) take = null;
     const passed = s.passed.includes(me);

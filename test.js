@@ -1,4 +1,5 @@
 'use strict';
+process.env.WOLF_THINK_MS = '300';
 // Test end-to-end: 5 graczy, runda pytan, glosowanie, wynik, runda slow, rejoin.
 const assert = require('assert');
 const WebSocket = require('ws');
@@ -120,6 +121,14 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   assert(all.every((c) => c.state.w.roles === undefined), 'role ukryte dla zywych');
   const wolf = by('wilk')[0], seer = by('widzaca')[0], doc = by('lekarz')[0];
   const vill = by('wies');
+  wolf.send({ t: 'wact', target: vill[0].me }); await wait(60);
+  assert(!wolf.state.w.acted, 'w czasie na zastanowienie nikt nie klika');
+  // ktos dochodzi w trakcie: oglada, nie zna rol i nie blokuje nocy
+  const late = client(port); await late.open; late.send({ t: 'join', code, name: 'Gosia' }); await wait(80);
+  assert.strictEqual(late.state.watching, true);
+  assert.strictEqual(late.state.w.roles, undefined, 'dochodzacy nie widzi rol');
+  assert(!late.state.w.dead || late.state.w.out);
+  await wait(250);
   // noc 1: wilk je wies[0], lekarz chroni wies[0] -> nikt nie ginie
   wolf.send({ t: 'wact', target: vill[0].me });
   seer.send({ t: 'wact', target: wolf.me });
@@ -137,6 +146,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.strictEqual(cs[0].state.phase, 'wend', 'wioska wygrywa po powieszeniu wilka');
   assert.strictEqual(cs[0].state.w.winner, 'wies');
   assert(cs[0].state.w.roles, 'role ujawnione na koncu');
+  assert.strictEqual(cs[0].state.players.find((p) => p.id === late.me).score, 0, 'widz bez punktu');
+  late.send({ t: 'leave' }); await wait(50);
 
   // --- narrator w kieszeni: 5 zywych graczy (Ala, Bob, Cezary, Dora/back, Fela) ---
   const live = [cs[0], cs[1], cs[2], back, cs[4], f];
@@ -170,6 +181,16 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const p1 = host.state.s.performerId;
   host.send({ t: 'snext' }); await wait(80);
   assert.notStrictEqual(host.state.s.performerId, p1, 'rotacja pokazujacego');
+
+  // zegar rusza po odkryciu hasla, punkt dla zgadujacego i pokazujacego
+  assert.strictEqual(host.state.s.ageMs, null, 'zegar czeka');
+  const perf = live.find((c) => c.me === host.state.s.performerId); const lucky = live.find((c) => c !== perf);
+  lucky.send({ t: 'kstart' }); await wait(40); assert.strictEqual(host.state.s.ageMs, null);
+  perf.send({ t: 'kstart' }); await wait(40); assert(host.state.s.ageMs !== null, 'zegar ruszyl');
+  const pts = (c) => host.state.players.find((p) => p.id === c.me).score; const was = [pts(perf), pts(lucky)];
+  lucky.send({ t: 'kguess', id: lucky.me }); await wait(40); assert(!host.state.s.revealed, 'zglasza tylko pokazujacy');
+  perf.send({ t: 'kguess', id: lucky.me }); perf.send({ t: 'kguess', id: lucky.me }); await wait(60);
+  assert.deepStrictEqual([pts(perf), pts(lucky)], [was[0] + 1, was[1] + 1]);
 
   // ranking: ranker uklada, zatwierdza, nikt inny nie widzi kolejnosci przed pokazaniem
   await startGame('ranking');
@@ -240,7 +261,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // --- samotny gracz: kazda gra da sie wystartowac ---
   const solo = client(port); await solo.open;
   solo.send({ t: 'create', name: 'Solo' }); await wait(80);
-  for (const g of ['pytania', 'slowa', 'wilkolak', 'czarne', 'kalambury', 'ranking', 'stol', 'agenci', 'makao', 'pan', 'oszust', 'piotrus', 'kent', 'duren', 'fala', 'milion', 'zdanie']) {
+  for (const g of ['pytania', 'slowa', 'wilkolak', 'czarne', 'kalambury', 'ranking', 'stol', 'agenci', 'makao', 'pan', 'oszust', 'piotrus', 'kent', 'duren', 'fala', 'milion', 'zdanie', 'czolko', 'panstwa']) {
     solo.send({ t: 'lobby' }); await wait(40);
     solo.send({ t: 'settings', game: g }); await wait(40);
     solo.send({ t: 'start' }); await wait(80);
@@ -251,7 +272,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   solo.send({ t: 'lobby' }); await wait(40);
   solo.send({ t: 'settings', game: 'wilkolak' }); await wait(40);
   solo.send({ t: 'start' }); await wait(80);
-  solo.send({ t: 'wact', target: solo.me }); await wait(80);
+  await wait(300); solo.send({ t: 'wact', target: solo.me }); await wait(80);
   assert.notStrictEqual(solo.state.phase, 'night', 'noc sie konczy');
 
   // --- karciane: przez serwer widac tylko wlasne karty ---
@@ -279,6 +300,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   trio[0].send({ t: 'lobby' }); await wait(60);
   assert.strictEqual(trio[0].state.players.length, 2, 'po powrocie do lobby znika');
 
+  await lateAndHost(port);
+  await badRequests(port);
+  timedRules();
   makaoKings();
   kentRules();
   durenRules();
@@ -492,7 +516,7 @@ function partyRules() {
   party.settle(s, new Set([hero, rest[0], rest[1]])); assert.strictEqual(s.stage, 'reveal');
   // cale losowe partie
   const R = (n) => Math.floor(Math.random() * n);
-  for (const kind of party.PARTY_GAMES) for (const n of [1, 2, 3, 10]) for (let g = 0; g < 40; g++) {
+  for (const kind of ['fala', 'milion', 'zdanie']) for (const n of [1, 2, 3, 10]) for (let g = 0; g < 40; g++) {
     const who = Array.from({ length: n }, (_, i) => 'p' + i); const lv = new Set(who);
     const x = party.start(kind, who, {}, { milionMode: 'mix' });
     let k = 0;
@@ -510,4 +534,92 @@ function partyRules() {
     assert(x.over, kind + ' x' + n + ': gra sie konczy');
   }
   console.log('  gry rundowe OK');
+}
+
+// Dolaczanie w trakcie, korona po powrocie, glosowanie bez zawieszonego gracza.
+async function lateAndHost(port) {
+  const c = ['A', 'B', 'C', 'D'].map(() => client(port)); await Promise.all(c.map((x) => x.open));
+  c[0].send({ t: 'create', name: 'A' }); await wait(60); const code = c[0].code;
+  for (const i of [1, 2]) { c[i].send({ t: 'join', code, name: 'ABC'[i] }); await wait(30); }
+  c[0].send({ t: 'settings', game: 'pytania' }); c[0].send({ t: 'start' }); await wait(60);
+  c[3].send({ t: 'join', code, name: 'D' }); await wait(60);
+  assert(c[3].state.watching && !c[3].state.card, 'oglada bez karty');
+  c[0].send({ t: 'ready' }); c[1].send({ t: 'ready' }); await wait(60);
+  assert.strictEqual(c[0].state.phase, 'vote', 'widz nie liczy sie do wiekszosci');
+  c[0].send({ t: 'vote', target: c[1].me }); c[1].send({ t: 'vote', target: c[0].me }); c[2].send({ t: 'vote', target: c[0].me }); await wait(80);
+  assert.strictEqual(c[0].state.phase, 'result', 'widz nie blokuje glosowania');
+  c[0].send({ t: 'next' }); await wait(60); assert(c[3].state.card, 'w nastepnej rundzie gra');
+  c[0].send({ t: 'forcevote' }); await wait(40);
+  c[1].send({ t: 'endvote' }); await wait(40); assert.strictEqual(c[0].state.phase, 'vote');
+  c[0].send({ t: 'endvote' }); await wait(40); assert.strictEqual(c[0].state.phase, 'result', 'gospodarz konczy glosowanie');
+  // korona wraca
+  const { token, me } = c[0]; c[0].ws.close(); await wait(60);
+  assert.notStrictEqual(c[1].state.hostId, me);
+  c[0] = client(port); await c[0].open; c[0].send({ t: 'rejoin', code, token }); await wait(60);
+  assert.strictEqual(c[1].state.hostId, me, 'korona wraca do gospodarza');
+  // dochodzacy od razu gra w grach rundowych i Tajnych agentach, w kartach oglada
+  const go = async (game) => {
+    c[3].send({ t: 'leave' }); await wait(30); c[0].send({ t: 'lobby' }); await wait(30);
+    c[0].send({ t: 'settings', game }); c[0].send({ t: 'start' }); await wait(50);
+    c[3] = client(port); await c[3].open; c[3].send({ t: 'join', code, name: 'D' }); await wait(60);
+    return c[3].state;
+  };
+  for (const g of ['fala', 'milion', 'zdanie', 'czolko', 'panstwa', 'agenci']) assert(!(await go(g)).watching, g + ': gra od razu');
+  for (const g of ['makao', 'pan', 'kent', 'oszust', 'duren', 'piotrus', 'stol']) assert((await go(g)).watching, g + ': oglada');
+  // panstwa: wpisywanie nie odswieza innych
+  await go('panstwa'); const { letter, no } = c[1].state.s; const seen = c[0].state;
+  c[1].send({ t: 'p', a: 'draft', i: 0, v: letter + 'x', no, l: letter }); await wait(50);
+  assert.strictEqual(c[0].state, seen, 'bez odswiezania');
+  for (const x of c) x.ws.close();
+}
+async function badRequests(port) {
+  const http = require('http');
+  const get = (path, headers) => new Promise((res, rej) => http.get({ port, path, headers }, (r) => { let n = 0; r.on('data', (d) => { n += d.length; }); r.on('end', () => res({ code: r.statusCode, h: r.headers, n })); }).on('error', rej));
+  assert.strictEqual((await get('/%')).code, 400);
+  assert.strictEqual((await get('/%00')).code, 404);
+  assert.strictEqual((await get('/..%2fserver.js')).code, 404);
+  const big = client(port); await big.open; big.ws.on('error', () => {}); big.ws.send('x'.repeat(9000)); await wait(80);
+  const raw = await get('/app.js'); const br = await get('/app.js', { 'accept-encoding': 'gzip, br' });
+  assert.strictEqual(raw.code, 200, 'serwer zyje'); assert(br.n < raw.n / 2, 'kompresja');
+  assert.strictEqual((await get('/app.js', { 'accept-encoding': 'br', 'if-none-match': br.h.etag })).code, 304);
+}
+function timedRules() {
+  const party = require('./party');
+  const ids = ['a', 'b', 'c', 'd']; const live = new Set(ids);
+  const look = (s, id) => { const v = {}; party.view(s, id, v); return v; };
+  const act = (s, id, o, host) => party.action(s, id, !!host, o, live);
+  // Czolko
+  let s = party.start('czolko', ids, {}, { czolkoMode: 'reszta' });
+  for (let k = 0; k < 4; k++) {
+    const hero = look(s, 'a').heroId; const o = ids.find((x) => x !== hero);
+    act(s, o, { a: 'go' }); assert.strictEqual(s.stage, 'ready', 'startuje zgadujacy');
+    act(s, hero, { a: 'go' });
+    act(s, o, { a: 'word', ok: true, n: 0 }); assert.strictEqual(s.words.length, 0, 'nie w czasie odliczania');
+    s.endAt = Date.now() + 1000;
+    assert.strictEqual(look(s, hero).word, undefined, 'zgadujacy nie widzi hasla'); assert(look(s, o).word);
+    act(s, hero, { a: 'word', ok: true, n: 0 }); assert.strictEqual(s.words.length, 0, 'sam sobie nie zalicza');
+    act(s, o, { a: 'word', ok: true, n: 0 }); act(s, o, { a: 'word', ok: true, n: 0 }); assert.strictEqual(s.words.length, 1, 'podwojny klik');
+    act(s, hero, { a: 'word', ok: false, n: 1 });
+    party.expire(s); assert.strictEqual(s.pts[hero], 1);
+    act(s, hero, { a: 'next' });
+  }
+  assert(s.over, 'kazdy zgadywal raz');
+  // Panstwa-miasta
+  s = party.start('panstwa', ids, {}, { panstwaMode: 'klasyk' }); s.letter = 'S';
+  const put = (id, list) => list.forEach((v, i) => act(s, id, { a: 'draft', i, v, no: s.no, l: s.letter }));
+  put('a', ['Szwecja', 'Sopot', 'Świat', 'Słoń', 'Sosna', '']);
+  act(s, 'a', { a: 'stop' }); assert(!s.endAt, 'STOP dopiero z kompletem');
+  put('a', ['Szwecja', 'Sopot', 'Świat', 'Słoń', 'Sosna', 'Stół']);
+  put('b', ['szwecja ', 'Suwałki', 'Łódź', '', '', 'Sxx']);
+  act(s, 'a', { a: 'stop' }); assert(s.endAt > Date.now());
+  assert(!look(s, 'b').table, 'odpowiedzi ukryte'); party.expire(s); assert.strictEqual(s.stage, 'check');
+  act(s, 'b', { a: 'bad', i: 5, key: 'sxx' }); assert.strictEqual(s.bad['5:sxx'], undefined, 'swojej nie skreslam');
+  act(s, 'c', { a: 'bad', i: 5, key: 'sxx' }); assert(look(s, 'a').table[5].find((g) => g.key === 'sxx').ok, '1 z 3 to za malo');
+  act(s, 'd', { a: 'bad', i: 5, key: 'sxx' });
+  act(s, 'b', { a: 'next' }); assert.strictEqual(s.stage, 'check', 'zatwierdza gospodarz');
+  act(s, 'a', { a: 'next' }, true);
+  assert.deepStrictEqual([s.pts.a, s.pts.b, s.pts.c], [5 + 10 + 15 + 15 + 15 + 15, 5 + 10, 0]);
+  for (let k = 0; k < 4; k++) { act(s, 'a', { a: 'next' }, true); act(s, 'a', { a: 'skip' }, true); act(s, 'a', { a: 'next' }, true); }
+  assert(s.over, '5 rund'); assert.deepStrictEqual(look(s, 'a').win, ['a']);
+  console.log('  Czolko i Panstwa-miasta OK');
 }

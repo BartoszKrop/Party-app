@@ -1,16 +1,24 @@
 'use strict';
-// Gry rundowe z punktami: Na jednej fali, Milion ale…, Dokończ zdanie.
+// Gry rundowe z punktami: Na jednej fali, Milion ale…, Dokończ zdanie, Czółko, Państwa-miasta.
 // Wspólny schemat: co rundę inna osoba jest „bohaterem” (hero), reszta odpowiada w tajemnicy.
 
 const crypto = require('crypto');
 const SCALES = require('./data/fala.json');
 const DEALS = require('./data/milion.json');
 const TEXT = require('./data/zdania.json');
+const CATS = require('./data/panstwa.json');
+// Czółko korzysta z haseł do kalamburów (bez powtórek między kategoriami)
+const WORDS = [...new Map(require('./data/kalambury.json').flatMap((c) => c.w.map((word) => [word, { cat: c.cat, word }]))).values()];
 
-const PARTY_GAMES = ['fala', 'milion', 'zdanie'];
+const PARTY_GAMES = ['fala', 'milion', 'zdanie', 'czolko', 'panstwa'];
+const LETTERS = [...'ABCDEFGHIJKLŁMNOPRSTUWZ'];
+const COUNT_MS = 3000; // „3, 2, 1” przed Czółkiem
+const GUESS_MS = 60000;
+const STOP_MS = 10000; // tyle mają pozostali po pierwszym STOP
+const GRACE_MS = 600; // zapas na dosłanie ostatnich liter
 const HAND = 7;
 const GOAL = 5; // tyle wygranych zdań kończy grę
-const MAX = { fala: 16, milion: 16, zdanie: 10 };
+const MAX = { fala: 16, milion: 16, zdanie: 10, czolko: 16, panstwa: 10 };
 
 function shuffle(a) {
   a = a.slice();
@@ -30,14 +38,26 @@ const gaps = (t) => Math.max(1, t.split('____').length - 1);
 function start(kind, ids, mem, settings) {
   if (ids.length > MAX[kind]) return 'Ta gra jest dla najwyżej ' + MAX[kind] + ' osób.';
   const seats = shuffle(ids);
-  const s = { kind, seats, mem, mode: settings.milionMode, heroIdx: -1, no: 0, total: null, over: false,
+  const s = { kind, seats, mem, mode: { milion: settings.milionMode, czolko: settings.czolkoMode, panstwa: settings.panstwaMode }[kind], endAt: null, heroIdx: -1, no: 0, total: null, over: false,
     pts: Object.fromEntries(seats.map((id) => [id, 0])) };
   if (kind === 'zdanie') {
     s.deck = shuffle(TEXT.odpowiedzi); s.discard = []; s.swapped = [];
     s.hands = Object.fromEntries(seats.map((id) => [id, []]));
-  } else s.total = seats.length <= 4 ? seats.length * 2 : seats.length;
+  } else if (kind === 'panstwa') s.total = 5;
+  else {
+    s.each = kind !== 'czolko' && seats.length <= 4 ? 2 : 1;
+    s.total = seats.length * s.each;
+  }
   nextRound(s);
   return s;
+}
+// ktoś doszedł w trakcie partii
+function addSeat(s, id) {
+  if (s.over || s.seats.includes(id) || s.seats.length >= MAX[s.kind]) return;
+  s.seats.push(id);
+  s.pts[id] = 0;
+  if (s.each) s.total += s.each;
+  if (s.kind === 'zdanie') { s.hands[id] = []; refill(s); }
 }
 const heroId = (s) => s.seats[s.heroIdx];
 // kto odpowiada: wszyscy poza bohaterem (przy jednym graczu, do testów, także on)
@@ -51,6 +71,12 @@ function newCard(s) {
   } else if (s.kind === 'milion') {
     s.type = s.mode === 'milion' || s.mode === 'dycha' ? s.mode : (s.no % 2 ? 'milion' : 'dycha');
     s.text = draw(s.mem, s.type, DEALS[s.type]);
+  } else if (s.kind === 'czolko') {
+    s.words = []; s.word = draw(s.mem, 'czolko', WORDS);
+  } else if (s.kind === 'panstwa') {
+    s.letter = draw(s.mem, 'litera', LETTERS);
+    s.cats = CATS[s.mode] || CATS.klasyk;
+    s.texts = {}; s.fin = []; s.bad = {};
   } else {
     s.text = draw(s.mem, 'zdania', TEXT.zdania);
     s.need = gaps(s.text);
@@ -72,7 +98,7 @@ function nextRound(s, live) {
     if (!live || live.has(heroId(s))) break;
   }
   s.no += 1;
-  Object.assign(s, { stage: 'answer', ans: {}, gain: {}, entries: null, pick: null });
+  Object.assign(s, { stage: s.kind === 'czolko' ? 'ready' : 'answer', ans: {}, gain: {}, entries: null, pick: null, endAt: null });
   if (s.kind === 'zdanie') refill(s);
   newCard(s);
 }
@@ -106,8 +132,100 @@ function reveal(s) {
   s.stage = 'reveal';
   if (s.no >= s.total) s.over = true;
 }
+// ---------- Czółko ----------
+function endGuessing(s) {
+  s.endAt = null;
+  s.stage = 'reveal';
+  gainPts(s, heroId(s), s.words.filter((w) => w.ok).length);
+  if (s.no >= s.total) s.over = true;
+}
+function czolko(s, id, isHost, m, live) {
+  const hero = heroId(s) === id;
+  if (m.a === 'go' && s.stage === 'ready' && hero) {
+    s.stage = 'go';
+    s.endAt = Date.now() + COUNT_MS + GUESS_MS;
+  } else if (m.a === 'word' && s.stage === 'go' && typeof m.ok === 'boolean') {
+    // n chroni przed podwójnym zaliczeniem, gdy dwie osoby klikną naraz
+    if (m.n !== s.words.length || s.endAt - Date.now() > GUESS_MS) return null;
+    if (hero && m.ok && s.seats.length > 1) return null;
+    s.words.push({ word: s.word.word, ok: m.ok });
+    s.word = draw(s.mem, 'czolko', WORDS);
+  } else if (m.a === 'end' && s.stage === 'go' && (hero || isHost)) endGuessing(s);
+  else if (m.a === 'skip' && isHost) {
+    if (s.stage === 'go') endGuessing(s);
+    else if (s.stage === 'ready') { if (s.no >= s.total) s.over = true; else nextRound(s, live); }
+  } else if (m.a === 'next' && s.stage === 'reveal' && (isHost || hero)) nextRound(s, live);
+  return null;
+}
+
+// ---------- Państwa-miasta ----------
+const norm = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+// „Świnia” pasuje do S, ale „Łódź” nie pasuje do L
+const firstLetter = (t) => norm(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').charAt(0).toUpperCase();
+const anyText = (s) => Object.values(s.texts).some((a) => a.some((t) => norm(t)));
+function toCheck(s) { s.endAt = null; s.stage = 'check'; }
+// odpowiedzi pogrupowane po treści, z punktami 15 / 10 / 5 / 0
+function groups(s, i) {
+  const by = new Map();
+  for (const id of s.seats) {
+    const text = (s.texts[id] || [])[i]; const k = norm(text);
+    if (!k) continue;
+    if (!by.has(k)) by.set(k, { key: k, text: text.trim(), ids: [] });
+    by.get(k).ids.push(id);
+  }
+  const list = [...by.values()];
+  for (const g of list) {
+    g.votes = [...(s.bad[i + ':' + g.key] || [])];
+    const judges = s.seats.length - g.ids.length;
+    g.letter = firstLetter(g.key) === s.letter;
+    g.ok = g.letter && !(judges > 0 && g.votes.length > judges / 2);
+  }
+  const good = list.filter((g) => g.ok).reduce((n, g) => n + g.ids.length, 0);
+  for (const g of list) g.pts = !g.ok ? 0 : g.ids.length > 1 ? 5 : good === 1 && s.seats.length > 1 ? 15 : 10;
+  return list;
+}
+function panstwa(s, id, isHost, m, live) {
+  const i = m.i;
+  const okCat = Number.isInteger(i) && i >= 0 && i < s.cats.length;
+  if (m.a === 'draft' && s.stage === 'answer' && okCat && m.no === s.no && m.l === s.letter) {
+    s.texts[id] = s.texts[id] || s.cats.map(() => '');
+    s.texts[id][i] = String(m.v || '').slice(0, 40);
+  } else if (m.a === 'stop' && s.stage === 'answer' && !s.fin.includes(id)) {
+    const full = s.cats.every((_, k) => norm((s.texts[id] || [])[k]));
+    if (!s.fin.length && !full) return 'STOP dopiero, gdy wypełnisz wszystkie pola.';
+    s.fin.push(id);
+    if (!s.endAt) s.endAt = Date.now() + STOP_MS + GRACE_MS;
+    settle(s, live);
+  } else if (m.a === 'bad' && s.stage === 'check' && okCat) {
+    const g = groups(s, i).find((x) => x.key === m.key);
+    if (!g || g.ids.includes(id)) return null;
+    const k = i + ':' + g.key;
+    s.bad[k] = g.votes.includes(id) ? g.votes.filter((x) => x !== id) : [...g.votes, id];
+  } else if (!isHost) return null;
+  else if (m.a === 'next' && s.stage === 'check') {
+    for (const p of s.seats) gainPts(s, p, s.cats.reduce((n, _, k) => n + groups(s, k).filter((g) => g.ids.includes(p)).reduce((a, g) => a + g.pts, 0), 0));
+    s.stage = 'reveal';
+    if (s.no >= s.total) s.over = true;
+  } else if (m.a === 'next' && s.stage === 'reveal') nextRound(s, live);
+  else if (m.a === 'reroll' && s.stage === 'answer' && !s.fin.length && !anyText(s)) newCard(s);
+  else if (m.a === 'skip' && s.stage === 'answer') toCheck(s);
+  return null;
+}
+// minął czas etapu
+function expire(s) {
+  if (s.over || !s.endAt) return;
+  if (s.kind === 'czolko' && s.stage === 'go') endGuessing(s);
+  else if (s.kind === 'panstwa' && s.stage === 'answer') toCheck(s);
+  else s.endAt = null;
+}
+
 // czy wszyscy połączeni już odpowiedzieli
 function settle(s, live) {
+  if (s.kind === 'czolko') return;
+  if (s.kind === 'panstwa') {
+    if (s.stage === 'answer' && s.fin.length && s.seats.every((id) => s.fin.includes(id) || !live.has(id))) toCheck(s);
+    return;
+  }
   if (s.over || s.stage !== 'answer' || !Object.keys(s.ans).length) return;
   // w „Milionie” bez odpowiedzi bohatera nie ma czego sprawdzać; wtedy gospodarz pomija rundę
   if (s.kind === 'milion' && s.ans[heroId(s)] === undefined) return;
@@ -116,6 +234,8 @@ function settle(s, live) {
 
 function action(s, id, isHost, m, live) {
   if (s.over || !s.seats.includes(id)) return null;
+  if (s.kind === 'czolko') return czolko(s, id, isHost, m, live);
+  if (s.kind === 'panstwa') return panstwa(s, id, isHost, m, live);
   const hero = heroId(s) === id;
   if (m.a === 'skip') {
     if (!isHost) return null;
@@ -167,6 +287,7 @@ function result(s) {
 }
 
 function view(s, me, out) {
+  if (s.kind === 'czolko' || s.kind === 'panstwa') return viewTimed(s, me, out);
   const hero = heroId(s) === me;
   const shown = s.stage === 'reveal';
   const mine = s.ans[me] === undefined ? null : s.ans[me];
@@ -195,4 +316,25 @@ function view(s, me, out) {
   }
 }
 
-module.exports = { PARTY_GAMES, start, action, view, result, settle };
+function viewTimed(s, me, out) {
+  const inGame = s.seats.includes(me);
+  Object.assign(out, { seats: s.seats, stage: s.stage, no: s.no, total: s.total, pts: s.pts, gain: s.stage === 'reveal' ? s.gain : {},
+    over: s.over, win: s.over ? result(s).win : [], inGame, mode: s.mode, done: [] });
+  if (s.kind === 'czolko') {
+    const hero = heroId(s) === me;
+    out.heroId = heroId(s);
+    out.words = s.words;
+    if (s.endAt) out.leftMs = s.endAt - Date.now();
+    if (s.stage === 'go') { out.cat = s.word.cat; if (!hero || s.mode !== 'reszta' || s.seats.length === 1) out.word = s.word.word; }
+    out.todo = !s.over && s.stage === 'ready' && hero;
+    return;
+  }
+  out.heroId = null;
+  Object.assign(out, { letter: s.letter, cats: s.cats, done: s.fin, mine: s.texts[me] || [] });
+  if (s.endAt) out.leftMs = s.endAt - Date.now() - GRACE_MS;
+  out.canReroll = s.stage === 'answer' && !s.fin.length && !anyText(s);
+  out.todo = inGame && !s.over && s.stage === 'answer' && !s.fin.includes(me);
+  if (s.stage !== 'answer') out.table = s.cats.map((_, i) => groups(s, i));
+}
+
+module.exports = { PARTY_GAMES, start, action, view, result, settle, addSeat, expire };
