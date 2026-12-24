@@ -104,9 +104,10 @@
         render(); effects();
       } else if (m.t === 'error') {
         if (state && state.phase !== 'lobby') toast(m.msg);
-        else { err = m.msg; render(); }
+        else fault(m.msg);
       } else if (m.t === 'gone') {
         LS.del('pa_token'); LS.del('pa_code');
+        if (!state) return; // stary pokój już nie istnieje: nie ruszaj ekranu, na którym ktoś właśnie pisze
         state = null; me = null; screen = 'hub'; joinOnly = false; wasMine = wasRunning = false; UI.wake(false); render();
       }
     };
@@ -115,6 +116,12 @@
       retry = Math.min(retry + 1, 6);
       setTimeout(connect, 600 * retry);
     };
+  }
+  // błąd wpisujemy w gotowe miejsce, żeby nie zgubić tego, co ktoś wpisał
+  function fault(msg) {
+    err = msg;
+    const el = $app.querySelector('.err');
+    if (el) { el.textContent = msg; el.scrollIntoView({ block: 'nearest' }); } else render();
   }
   function toast(msg) {
     const old = document.querySelector('.toast'); if (old) old.remove();
@@ -166,7 +173,7 @@
           <div class="avgrid">${UI.AV.map((e, i) => `<button data-av="${i}" class="${UI.mine.av === i ? 'sel' : ''}">${e}</button>`).join('')}</div>
           <div class="avcols">${UI.COL.map((c, i) => `<button data-col="${i}" class="${UI.mine.col === i ? 'sel' : ''}" style="background:${c}" aria-label="Kolor ${i + 1}"></button>`).join('')}</div>
         </div>
-        <div class="err">${esc(err)}</div>
+        <div class="err" role="alert">${esc(err)}</div>
         ${joinOnly ? '' : '<button class="btn" id="create">Stwórz pokój</button>'}
       </div>
       <div class="card">
@@ -202,7 +209,7 @@
   function header() {
     const g = state.settings.game;
     const b = (id, ic, label, extra) => `<button class="hb" ${id ? `id="${id}"` : ''} ${extra || ''} aria-label="${label}" title="${label}">${UI.icon(ic)}</button>`;
-    return `<div class="hd"><div class="ht"><b>${esc(GAMES[g].name)}</b><small>${esc(state.code)}${state.round ? ' · runda ' + state.round : ''}</small></div>${isHost() && state.phase !== 'lobby' ? b('hlobby', 'home', 'Lobby') : ''}${b('', 'book', 'Zasady', `data-rules="${g}"`)}${b('sound', UI.soundOn() ? 'bell' : 'mute', UI.soundOn() ? 'Wyłącz dźwięk' : 'Włącz dźwięk')}${b('leave', 'exit', 'Wyjdź')}</div>${state.watching ? '<div class="note">👀 Oglądasz tę partię. Zagrasz od następnej.</div>' : ''}`;
+    return `<div class="hd"><div class="ht"><b>${esc(GAMES[g].name)}</b><small>${esc(state.code)}${state.round ? ' · runda ' + state.round : ''}</small></div>${isHost() && state.phase !== 'lobby' ? b('hlobby', 'home', 'Lobby') : ''}${b('', 'book', 'Zasady', `data-rules="${g}"`)}${b('sound', UI.soundOn() ? 'bell' : 'mute', UI.soundOn() ? 'Wyłącz dźwięk' : 'Włącz dźwięk')}${b('leave', 'exit', 'Wyjdź')}</div>${state.watching ? '<div class="note">👀 Oglądasz tę partię. Zagrasz od następnej.</div>' : ''}${(state.knocks || []).map((k) => `<div class="card"><b>${esc(k.name)} chce wrócić do gry</b><p>Z innego telefonu albo przeglądarki. Zobaczy karty tego gracza, więc sprawdź, czy to na pewno ta osoba.</p><div class="row"><button class="btn ghost" data-knock="${esc(k.id)}:0">Nie</button><button class="btn" data-knock="${esc(k.id)}:1">Wpuść</button></div></div>`).join('')}`;
   }
 
   // wyniki z całego wieczoru
@@ -522,8 +529,7 @@
   function agentsView(s) {
     const TEAM = { r: 'Czerwoni', b: 'Niebiescy' };
     const myTeam = s.teams[me];
-    const ops = state.players.filter((p) => p.connected && s.teams[p.id] === s.turn && s.caps[s.turn] !== p.id);
-    const can = !s.winner && (ops.length ? ops.some((p) => p.id === me) : (s.caps[s.turn] === me || isHost()));
+    const can = s.can;
     if (!can || s.open[gsel]) gsel = -1;
     const roster = (t) => Object.keys(s.teams).filter((id) => s.teams[id] === t).map((id) => esc(nameOf(id)) + (s.caps[t] === id ? ' ⭐' : '')).join(', ') || 'nikt';
     const board = s.words.map((w, i) => {
@@ -542,7 +548,7 @@
       <button class="btn ghost" id="fson">⛶ Plansza na cały ekran</button>
       ${s.winner ? `<div class="res"><h2>${TEAM[s.winner]} wygrywają!</h2><p>${esc(s.reason)}</p></div>` : `<h2 class="t-${s.turn}">Tura: ${TEAM[s.turn]}</h2>`}
       <div class="card"><div class="t-r"><b>Czerwoni (${s.left.r}):</b> ${roster('r')}</div><div class="t-b"><b>Niebiescy (${s.left.b}):</b> ${roster('b')}</div>
-        ${!s.started && !s.winner && myTeam ? `<div class="row"><button class="btn ghost" id="gteam">Zmień drużynę</button>${s.caps[myTeam] === me ? '' : '<button class="btn ghost" id="gcap">Zostań kapitanem</button>'}</div>` : ''}</div>
+        ${!s.started && !s.winner && myTeam ? `<div class="row"><button class="btn ghost" id="gteam">Zmień drużynę</button>${s.caps[myTeam] === me ? '' : '<button class="btn ghost" id="gcap">Zostań kapitanem</button>'}</div>` : ''}${s.canCap ? '<p>Wasz kapitan jest rozłączony. Kto go zastąpi, zobaczy klucz i nie będzie już zgadywać.</p><button class="btn ghost" id="gcap">Zastąp kapitana</button>' : ''}${s.exCap && !s.winner ? '<p>Znasz klucz, bo byłeś kapitanem, więc w tej partii już nie zgadujesz.</p>' : ''}</div>
       <div class="agrid">${board}</div>
       ${s.cap && !s.winner ? '<p style="text-align:center">Jesteś kapitanem ⭐. Ramki pokazują kolory, ⬛ to zamachowiec. Nie pokazuj ekranu.</p>' : ''}
       ${can ? `<button class="btn red" id="gopen" ${gsel >= 0 ? '' : 'disabled'}>${gsel >= 0 ? 'Odkryj: ' + esc(s.words[gsel]) : 'Wybierz słowo'}</button><button class="btn ghost" id="gend">Kończymy zgadywanie</button>` : ''}
@@ -570,7 +576,7 @@
     if (CARDS.includes(x.kind)) return !x.over && x.turnId === me;
     if (x.kind === 'kalambury') return x.performerId === me && !x.revealed;
     if (x.kind === 'ranking') return x.rankerId === me && !x.confirmed && !x.revealed;
-    if (x.kind === 'agenci') return !x.winner && x.teams[me] === x.turn && !x.cap;
+    if (x.kind === 'agenci') return x.can && !x.cap;
     if (x.kind === 'stol') return (x.stage === 'pick' && x.leaderId === me) || (x.stage === 'quest' && x.team.includes(me) && !x.myCard);
     return false;
   }
@@ -590,8 +596,6 @@
   }
   function render() {
     if (!rulesFor && window.PartyUI.busy(state)) return; // trwa przeciąganie wskazówki albo pisanie
-    const active = document.activeElement;
-    if (active && active.tagName === 'INPUT' && !state) return; // nie psuj pisania
     if (full && !(state && state.phase === 'show' && state.s && state.s.kind === 'agenci')) { full = false; leaveFullscreen(); }
     let html;
     if (rulesFor) {
@@ -647,14 +651,19 @@
       if (v) LS.set('pa_name', v);
       return v;
     };
-    on('create', () => { const n = nameVal(); if (!n) { err = 'Wpisz imię.'; return render(); } pendingGameOnCreate = pickedGame; send({ t: 'create', name: n, av: UI.mine.av, col: UI.mine.col }); });
+    on('create', () => { const n = nameVal(); if (!n) return fault('Wpisz imię.'); pendingGameOnCreate = pickedGame; send({ t: 'create', name: n, av: UI.mine.av, col: UI.mine.col }); });
     on('join', () => {
       const n = nameVal(); const c = document.getElementById('code').value.trim().toUpperCase();
-      if (!n) { err = 'Wpisz imię.'; return render(); }
-      if (c.length !== 4) { err = 'Kod ma 4 litery.'; return render(); }
+      if (!n) return fault('Wpisz imię.');
+      if (c.length !== 4) return fault('Kod ma 4 litery.');
       LS.set('pa_lastcode', c); send({ t: 'join', name: n, code: c, av: UI.mine.av, col: UI.mine.col });
     });
+    const enter = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fn(); } }); };
+    const press = (id) => document.getElementById(id).click();
+    enter('code', () => press('join'));
+    enter('name', () => { if (!joinOnly) press('create'); else if (document.getElementById('code').value.trim().length === 4) press('join'); else document.getElementById('code').focus(); });
     const each = (attr, fn) => $app.querySelectorAll('[data-' + attr + ']').forEach((b) => b.addEventListener('click', () => fn(b.dataset[attr])));
+    each('knock', (v) => { const [id, ok] = v.split(':'); send({ t: 'letin', id, ok: ok === '1' }); });
     each('perc', (v) => send({ t: 'settings', percival: v === '1' }));
     each('cmode', (v) => send({ t: 'settings', czolkoMode: v }));
     each('pmode', (v) => send({ t: 'settings', panstwaMode: v }));
@@ -668,7 +677,7 @@
       full = true; render(); goFullscreen(false);
     });
     on('fsoff', () => { full = false; leaveFullscreen(); render(); });
-    for (const t of ['asend', 'areject', 'aback', 'gend', 'gteam', 'gcap']) on(t, () => send({ t }));
+    for (const t of ['asend', 'areject', 'aback', 'gend', 'gteam', 'gcap']) on(t, () => { if (t === 'gcap' && state.s.canCap && !confirm('Zastąpić kapitana? Zobaczysz klucz.')) return; send({ t }); });
     const toLobby = () => { if (!running() || confirm('Przerwać grę dla wszystkich i wrócić do lobby?')) send({ t: 'lobby' }); };
     on('hlobby', toLobby);
     on('leave', () => { if (running() && !confirm('Wyjść z trwającej gry?')) return; LS.del('pa_token'); LS.del('pa_code'); send({ t: 'leave' }); });

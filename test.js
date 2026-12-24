@@ -241,6 +241,61 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.strictEqual(st().winner, 'zli');
   assert(st().roles, 'role po grze');
 
+  // --- przeglad 24.12: wyjscie wilka, zastepca kapitana, powrot bez klucza, slowa bez powtorek ---
+  {
+    const mk = async (n) => {
+      const l = [];
+      for (let i = 0; i < n; i++) { const c = client(port); await c.open; c.send(i ? { t: 'join', code: l[0].code, name: 'G' + i } : { t: 'create', name: 'G0' }); await wait(40); l.push(c); }
+      return l;
+    };
+    const run = async (l, game, o) => { l[0].send({ t: 'settings', game, ...o }); await wait(30); l[0].send({ t: 'start' }); await wait(60); };
+    let l = await mk(7);
+    l[0].send({ t: 'settings', game: 'wilkolak', impostors: 'auto' }); await wait(40);
+    assert.strictEqual(l[0].state.impostorsNow, 1, '7 osob: 1 wilk');
+    await run(l, 'wilkolak');
+    const wolf = l.find((c) => c.state.w.role === 'wilk'); const vil = l.filter((c) => c !== wolf);
+    vil[6 - 1].send({ t: 'leave' }); await wait(60);
+    assert.strictEqual(wolf.state.phase, 'night', 'wyjscie wiesniaka nie konczy gry');
+    assert.strictEqual(wolf.state.w.alive.length, 6);
+    wolf.send({ t: 'leave' }); await wait(60);
+    assert.strictEqual(vil[0].state.phase, 'wend'); assert.strictEqual(vil[0].state.w.winner, 'wies', 'wilk wyszedl: wygrywa wioska');
+
+    l = await mk(6); const seen = new Set();
+    for (let k = 0; k < 5; k++) {
+      await run(l, 'agenci'); l[0].state.s.words.forEach((w) => { assert(!seen.has(w), 'powtorka: ' + w); seen.add(w); });
+      if (k < 4) { l[0].send({ t: 'lobby' }); await wait(30); }
+    }
+    let s = l[0].state.s; const t = s.turn; const team = l.filter((c) => s.teams[c.me] === t);
+    const cap = team.find((c) => s.caps[t] === c.me); const ops = team.filter((c) => c !== cap);
+    ops[0].send({ t: 'gopen', i: cap.state.s.key.indexOf(t) }); await wait(40);
+    ops[0].send({ t: 'gcap' }); await wait(40);
+    assert.strictEqual(cap.state.s.caps[t], cap.me, 'obecnego kapitana nie mozna zastapic');
+    cap.ws.close(); await wait(60);
+    assert(ops[0].state.s.canCap); ops[0].send({ t: 'gcap' }); await wait(40);
+    assert(ops[0].state.s.key && !ops[0].state.s.can, 'zastepca widzi klucz i nie zgaduje');
+    assert(ops[1].state.s.can && !ops[1].state.s.canCap && !ops[1].state.s.key, 'drugi dalej zgaduje');
+    const back = client(port); await back.open; back.send({ t: 'rejoin', code: cap.code, token: cap.token }); await wait(60);
+    assert(!back.state.s.can && back.state.s.exCap, 'byly kapitan nie zgaduje');
+
+    l = await mk(4); await run(l, 'slowa');
+    l[2].ws.close(); await wait(50);
+    const x = client(port); await x.open; x.send({ t: 'join', code: l[0].code, name: 'g2' }); await wait(50);
+    assert(!x.state && x.errors.length, 'bez zgody nic nie widac');
+    assert.strictEqual(l[0].state.knocks.length, 1); assert.strictEqual(l[1].state.knocks.length, 0);
+    l[1].send({ t: 'letin', id: l[2].me, ok: true }); await wait(40); assert(!x.state, 'tylko gospodarz wpuszcza');
+    l[0].send({ t: 'letin', id: l[2].me, ok: false }); await wait(40); assert(!x.state && x.errors.length === 2);
+    x.send({ t: 'join', code: l[0].code, name: 'g2' }); await wait(40);
+    l[0].send({ t: 'letin', id: l[2].me, ok: true }); await wait(60);
+    assert.strictEqual(x.me, l[2].me); assert(x.state.card); assert.strictEqual(l[0].state.knocks.length, 0);
+    const o = client(port); await o.open; o.send({ t: 'rejoin', code: l[0].code, token: l[2].token }); await wait(40); assert(!o.state, 'stary klucz niewazny');
+    // wlasny klucz wpuszcza od razu; rezygnacja kasuje prosbe
+    l[1].ws.close(); await wait(40);
+    const y = client(port); await y.open; y.send({ t: 'join', code: l[0].code, name: 'G1' }); await wait(40); assert.strictEqual(l[0].state.knocks.length, 1);
+    y.ws.close(); await wait(50); assert.strictEqual(l[0].state.knocks.length, 0);
+    const z = client(port); await z.open; z.send({ t: 'rejoin', code: l[0].code, token: l[1].token }); await wait(50); assert.strictEqual(z.me, l[1].me);
+    console.log('  poprawki z przegladu OK');
+  }
+
   // --- Tajni agenci ---
   await startGame('agenci');
   const caps = live.filter((c) => c.state.s.key);
