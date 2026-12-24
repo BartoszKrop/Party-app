@@ -326,7 +326,7 @@ body{--c:#a78bff}
 /* ---------- Czółko na cały ekran ---------- */
 .head{background:var(--c);color:var(--ink);z-index:12}
 .head .fs-in{padding:0}
-.fitbox{position:absolute;inset:44px max(18px,env(safe-area-inset-top)) 40px;display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden}
+.fitbox{position:absolute;inset:44px max(18px,env(safe-area-inset-top)) 40px;display:flex;align-items:center;justify-content:center;text-align:center;overflow:visible}
 .fitbox>*{flex:none;max-width:100%;font-family:Bricolage,system-ui,sans-serif;font-weight:800;line-height:.95;letter-spacing:-.02em}
 .fitbox.count{inset:8px 8px 40px}
 .head .ptimer.hot{color:inherit}
