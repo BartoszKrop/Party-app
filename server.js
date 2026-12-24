@@ -186,6 +186,7 @@ function createRoom(host) {
     usedQ: new Set(),
     usedW: new Set(),
     cur: null,
+    knocks: new Map(), // kto prosi o wpuszczenie na miejsce rozłączonego gracza
     lastActive: Date.now(),
   };
   rooms.set(code, room);
@@ -281,7 +282,7 @@ function finishVote(room) {
 const WOLF_MIN = 1;
 function wolfCount(room) {
   const n = connected(room).length;
-  let auto = n <= 5 ? 1 : n <= 8 ? 2 : n <= 11 ? 3 : 4;
+  const auto = n <= 7 ? 1 : n <= 11 ? 2 : 3;
   const want = room.settings.impostors === 'auto' ? auto : room.settings.impostors;
   return Math.max(1, Math.min(want, Math.floor((n - 1) / 2)));
 }
@@ -305,6 +306,17 @@ function startWolf(room) {
   };
   room.phase = 'night';
   return null;
+}
+// Kto wyszedł z gry, znika z wioski; bez tego jego głos i parzystość blokowałyby koniec.
+function wolfLeave(room, id) {
+  const w = room.w;
+  if (!w || !['night', 'day', 'wvote', 'wlynch'].includes(room.phase) || !w.alive.delete(id)) return;
+  for (const map of [w.acts, w.votes]) {
+    delete map[id];
+    for (const k of Object.keys(map)) if (map[k] === id) delete map[k];
+  }
+  w.ready.delete(id);
+  wolfFinish(room);
 }
 const wAlive = (room) => room.players.filter((p) => room.w.alive.has(p.id));
 const wAliveConn = (room) => wAlive(room).filter((p) => p.connected);
@@ -462,7 +474,9 @@ function startShow(room) {
     if (players.length > 10) return 'Okrągły Stół: maks. 10 graczy.';
     s = startTable(room, ids);
   } else if (game === 'agenci') {
-    s = startAgents(ids);
+    // 25 słów, których w tym pokoju jeszcze nie było
+    if (!room.agentPool || room.agentPool.length < 25) room.agentPool = shuffle(AGENT_WORDS);
+    s = startAgents(ids, room.agentPool.splice(0, 25));
   } else if (game === 'czarne') {
     const item = RIDDLES[fresh('czarne', RIDDLES)];
     s = { kind: game, riddle: item.riddle, solution: item.solution, holderId: nextIn(room, 'holdIdx', ids), revealed: false };
@@ -487,7 +501,7 @@ function showView(room, me, v) {
   if (cards.CARD_GAMES.includes(s.kind)) cards.view(s, me.id, out);
   else if (party.PARTY_GAMES.includes(s.kind)) party.view(s, me.id, out);
   else if (s.kind === 'stol') tableView(s, me, out);
-  else if (s.kind === 'agenci') agentsView(s, me, out);
+  else if (s.kind === 'agenci') agentsView(room, s, me, out);
   else if (s.kind === 'czarne') {
     out.riddle = s.riddle; out.holderId = s.holderId;
     if (me.id === s.holderId || s.revealed) out.solution = s.solution;
@@ -578,22 +592,32 @@ function tableView(s, me, out) {
 }
 
 // ---------- Tajni agenci (dwie druzyny, plansza 25 slow) ----------
-function startAgents(ids) {
+function startAgents(ids, words) {
   const mixed = shuffle(ids);
   const teams = {};
   mixed.forEach((id, i) => { teams[id] = i % 2 ? 'b' : 'r'; });
   const first = pick(['r', 'b']);
   const second = first === 'r' ? 'b' : 'r';
   const key = shuffle([...Array(9).fill(first), ...Array(8).fill(second), ...Array(7).fill('n'), 'x']);
-  return { kind: 'agenci', words: shuffle(AGENT_WORDS).slice(0, 25), key, open: Array(25).fill(false),
+  return { kind: 'agenci', words, exCaps: [], key, open: Array(25).fill(false),
     teams, caps: { r: mixed.find((id) => teams[id] === 'r') || null, b: mixed.find((id) => teams[id] === 'b') || null },
     turn: first, winner: null, reason: '', revealed: false };
 }
 const other = (t) => (t === 'r' ? 'b' : 'r');
 function endAgents(s, winner, reason) { s.winner = winner; s.reason = reason; s.revealed = true; }
+// kto może zgadywać: połączeni z drużyny, bez kapitana i bez tych, co już widzieli klucz
+const guessersOf = (room, s, t) => connected(room).filter((p) => s.teams[p.id] === t && s.caps[t] !== p.id && !s.exCaps.includes(p.id));
+// Kapitan zniknął w trakcie: zastąpi go ktoś z drużyny, o ile zostanie jeszcze ktoś do zgadywania.
+function canReplaceCap(room, s, id) {
+  const t = s.teams[id];
+  if (!t || s.winner || !s.open.some(Boolean) || connected(room).some((p) => p.id === s.caps[t])) return false;
+  const free = guessersOf(room, s, t);
+  return free.length >= 2 && free.some((p) => p.id === id);
+}
 // Zgaduje czlonek druzyny (nie kapitan). Gdy druzyna nie ma takiej osoby (testy), kapitan lub host.
 function canGuess(room, s, player) {
-  const ops = connected(room).filter((p) => s.teams[p.id] === s.turn && s.caps[s.turn] !== p.id);
+  if (s.winner) return false;
+  const ops = guessersOf(room, s, s.turn);
   if (ops.length) return ops.some((p) => p.id === player.id);
   return player.id === s.caps[s.turn] || room.hostId === player.id;
 }
@@ -617,12 +641,17 @@ function agentsAction(room, s, player, m) {
     if (!s.caps[other(from)]) s.caps[other(from)] = player.id;
   } else if (m.t === 'gcap' && !started && s.teams[player.id]) {
     s.caps[s.teams[player.id]] = player.id;
+  } else if (m.t === 'gcap' && canReplaceCap(room, s, player.id)) {
+    const t = s.teams[player.id];
+    if (s.caps[t]) s.exCaps.push(s.caps[t]);
+    s.caps[t] = player.id;
   }
 }
-function agentsView(s, me, out) {
+function agentsView(room, s, me, out) {
   const cap = s.caps.r === me.id || s.caps.b === me.id;
   Object.assign(out, {
     words: s.words, teams: s.teams, caps: s.caps, turn: s.turn, winner: s.winner, reason: s.reason, cap,
+    can: canGuess(room, s, me), canCap: canReplaceCap(room, s, me.id), exCap: s.exCaps.includes(me.id) && !cap,
     started: s.open.some(Boolean),
     colors: s.key.map((k, i) => (s.open[i] || s.revealed ? k : null)), open: s.open,
     key: cap || s.revealed ? s.key : undefined,
@@ -648,6 +677,7 @@ function view(room, me) {
       voted: !!(c && room.phase === 'vote' && c.votes[p.id]),
       imp: showRoles && c ? c.impIds.includes(p.id) : undefined,
     })),
+    knocks: room.hostId === me.id ? [...room.knocks.keys()].map((id) => room.players.find((p) => p.id === id && !p.connected)).filter(Boolean).map((p) => ({ id: p.id, name: p.name })) : [],
     impostorsNow: room.settings.game === 'wilkolak' ? wolfCount(room) : impostorCount(room),
   };
   if (room.settings.game === 'wilkolak' && room.w && room.phase !== 'lobby') return wolfView(room, me, v);
@@ -709,7 +739,15 @@ wss.on('connection', (ws) => {
 
   const fail = (msg) => send(ws, { t: 'error', msg });
 
+  let knocking = null; // pokój, w którym czekam na zgodę gospodarza
+  function unknock() {
+    if (!knocking) return;
+    const r = knocking; knocking = null;
+    for (const [id, k] of r.knocks) if (k.ws === ws) r.knocks.delete(id);
+    if (rooms.has(r.code)) broadcast(r);
+  }
   function attach(p, r) {
+    r.knocks.delete(p.id);
     if (p.ws && p.ws !== ws) { try { p.ws.close(); } catch (e) { /* ignore */ } }
     p.ws = ws; p.connected = true; p.left = false; player = p; room = r;
     if (r.ownerId === p.id) r.hostId = p.id;
@@ -725,6 +763,7 @@ wss.on('connection', (ws) => {
     try { m = JSON.parse(raw); } catch (e) { return; }
     if (!m || typeof m.t !== 'string') return;
 
+    if (m.t === 'create' || m.t === 'join' || m.t === 'rejoin') unknock();
     if (m.t === 'create') {
       const name = cleanName(m.name);
       if (!name) return fail('Wpisz imię.');
@@ -744,8 +783,19 @@ wss.on('connection', (ws) => {
       const same = r.players.find((p) => p.name.toLowerCase() === name.toLowerCase());
       if (same) {
         if (same.connected) return fail('Ktoś o tym imieniu już jest w pokoju.');
-        setAvatar(same, m);
-        attach(same, r); // powrot po rozlaczeniu
+        const enter = () => {
+          setAvatar(same, m);
+          same.token = rid() + rid();
+          attach(same, r); // powrot po rozlaczeniu
+          broadcast(r);
+        };
+        // W trakcie partii to miejsce ma tajne karty, więc bez własnego klucza wpuszcza dopiero gospodarz.
+        if (r.phase === 'lobby' || !connected(r).length) return enter();
+        const old = r.knocks.get(same.id);
+        if (old && old.ws !== ws && old.ws.readyState === 1) return fail('Ktoś już prosi o wejście pod tym imieniem.');
+        r.knocks.set(same.id, { ws, enter: () => { knocking = null; enter(); }, deny: () => { knocking = null; fail('Gospodarz cię nie wpuścił. Wpisz inne imię.'); } });
+        knocking = r;
+        fail('To imię ma rozłączony gracz. Jeśli to ty, poczekaj: gospodarz musi cię wpuścić.');
         return broadcast(r);
       }
       if (r.players.filter((p) => !p.left).length >= MAX_PLAYERS) return fail('Pokój jest pełny.');
@@ -782,6 +832,15 @@ wss.on('connection', (ws) => {
         if (typeof m.doctor === 'boolean') s.doctor = m.doctor;
         if (m.impostors === 'auto' || [1, 2, 3].includes(m.impostors)) s.impostors = m.impostors;
         if (typeof m.impostorKnows === 'boolean') s.impostorKnows = m.impostorKnows;
+        break;
+      }
+      case 'letin': { // zgoda na powrót gracza bez jego klucza
+        const k = isHost && room.knocks.get(m.id);
+        if (!k) return;
+        room.knocks.delete(m.id);
+        const p = room.players.find((x) => x.id === m.id);
+        if (m.ok === true && p && !p.connected && k.ws.readyState === 1) { k.enter(); return; }
+        k.deny();
         break;
       }
       case 'start': {
@@ -973,9 +1032,10 @@ wss.on('connection', (ws) => {
         }
         if (room.ownerId === player.id) room.ownerId = room.hostId;
         send(ws, { t: 'gone' });
-        const r = room; player = null; room = null;
+        const r = room; const gone = player.id; player = null; room = null;
         if (r.players.every((p) => p.left)) { rooms.delete(r.code); return; }
         if (r.cur && (r.phase === 'play' || r.phase === 'vote')) maybeAdvance(r);
+        wolfLeave(r, gone);
         if (r.w) wolfProgress(r);
         partySettle(r);
         broadcast(r);
@@ -988,6 +1048,7 @@ wss.on('connection', (ws) => {
   }
 
   ws.on('close', () => {
+    unknock();
     if (!player || !room) return;
     if (player.ws === ws) player.connected = false;
     const r = room;
