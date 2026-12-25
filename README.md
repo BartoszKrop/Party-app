@@ -26,6 +26,8 @@ Karciane (logika w `cards.js`, widok w `public/cardsui.js`, każdy widzi tylko s
 
 Pełne zasady każdej gry są w `public/rules.js` (przycisk „Zasady” w aplikacji).
 
+**Obok siebie / Zdalnie** (przełącznik w lobby, `settings.remote`): zdalnie gracie przez rozmowę grupową, a apka przejmuje to, co przy stole robi się na głos: podpowiedzi w Tajnych agentach, głosowanie w Okrągłym Stole i wspólny typ w Rankingu. Czółko pokazuje wtedy hasło tylko innym.
+
 ## Uruchomienie lokalnie
 ```
 npm install

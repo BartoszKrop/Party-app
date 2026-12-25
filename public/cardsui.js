@@ -125,14 +125,16 @@
 
   function oszust(x, mine) {
     const { s, me, esc, nameOf } = x;
-    const table = `<div class="felt">${s.pileN ? backs(s.pileN) : ''}<div class="claim">${s.claim ? `Teraz zgłaszamy<strong>${s.claim}</strong>` : 'Nowa kolejka:<br>zaczynający wybiera wartość'}</div></div>`;
+    const table = `<div class="felt">${s.pileN ? backs(s.pileN) : ''}<div class="claim">${s.claim ? `Ostatnio zgłoszone<strong>${s.claim}</strong>` : 'Nowa kolejka:<br>zaczynający wybiera wartość'}</div></div>`;
     const lastTxt = s.last ? `<div class="note">${esc(nameOf(s.last.id))} położył(a): <b>${s.last.n} × „${s.claim}”</b></div>` : '';
     const check = s.last && s.last.id !== me && s.seats.includes(me) ? `<button class="btn shout" data-k="check">🚨 Oszust! Sprawdzam</button>` : '';
     const pending = s.pendingWin ? `<div class="note">🏁 ${esc(nameOf(s.pendingWin))} nie ma już kart. Ostatnia szansa, żeby sprawdzić!</div>` : '';
     let act = '';
     if (mine) {
-      if (s.pendingWin) act = '<button class="btn ghost" data-k="let">Puszczam (wygrywa)</button>';
-      else if (s.claim) act = `<button class="btn red" data-k="play" ${sel.length ? '' : 'disabled'}>${sel.length ? `Kładę ${sel.length} × „${s.claim}”` : 'Wybierz 1–4 karty'}</button>`;
+      const hold = x.holding();
+      if (hold) act = `<button class="btn red" disabled>Chwila na sprawdzenie… <span id="hold">${hold}</span></button>`;
+      else if (s.pendingWin) act = '<button class="btn ghost" data-k="let">Puszczam (wygrywa)</button>';
+      else if (s.claim) act = `<div class="lbl">${sel.length ? `Kładę ${sel.length} jako:` : 'Wybierz 1–4 karty, potem wartość'}</div><div class="seg">${s.near.map((r) => `<button data-claim="${r}" ${sel.length ? '' : 'disabled'}>${r}</button>`).join('')}</div>`;
       else act = `<div class="lbl">${sel.length ? 'Jako co je kładziesz?' : 'Najpierw wybierz 1–4 karty'}</div><div class="seg wrap ranks">${RANKS.map((r) => `<button data-claim="${r}" ${sel.length ? '' : 'disabled'}>${r}</button>`).join('')}</div>`;
     }
     return `${oszustReveal(x)}${table}${lastTxt}${pending}${check}${hand(x, mine)}${dock(act)}`;

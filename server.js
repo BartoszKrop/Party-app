@@ -16,8 +16,6 @@ const PORT = process.env.PORT || 3000;
 const QUESTIONS = require('./data/questions.json');
 const WORDS = require('./data/words.json');
 const RIDDLES = require('./data/riddles.json');
-const CHARADES = require('./data/kalambury.json');
-const CHARADE_WORDS = CHARADES.flatMap((c) => c.w.map((word) => ({ cat: c.cat, word })));
 const RANKINGS = require('./data/rankings.json');
 const AGENT_WORDS = require('./data/agenci.json');
 
@@ -119,7 +117,10 @@ function awardShow(room) {
   let r = null;
   if (cards.CARD_GAMES.includes(s.kind)) { if (s.over) r = cards.result(s); }
   else if (party.PARTY_GAMES.includes(s.kind)) { if (s.over) r = party.result(s); }
-  else if (s.kind === 'stol' && s.winner) {
+  else if (s.kind === 'kalambury' && s.over) {
+    const top = Math.max(0, ...Object.values(s.pts));
+    r = { win: top ? Object.keys(s.pts).filter((id) => s.pts[id] === top) : [], lose: [] };
+  } else if (s.kind === 'stol' && s.winner) {
     const ids = Object.keys(s.roles);
     if (ids.length > 1) r = { win: ids.filter((id) => isEvil(s.roles[id]) === (s.winner === 'zli')), lose: [] };
   } else if (s.kind === 'agenci' && s.winner) {
@@ -147,6 +148,7 @@ const liveIds = (room) => new Set(connected(room).map((p) => p.id));
 const isRounds = (k) => cards.CARD_GAMES.includes(k) || party.PARTY_GAMES.includes(k);
 // ktoś się rozłączył: może brakowało już tylko jego odpowiedzi
 function partySettle(room) {
+  if (room.phase === 'show' && room.s && room.s.kind === 'stol') { tableSettle(room, room.s); awardShow(room); }
   if (room.phase === 'show' && room.s && party.PARTY_GAMES.includes(room.s.kind)) { party.settle(room.s, liveIds(room)); awardShow(room); }
 }
 
@@ -180,7 +182,8 @@ function createRoom(host) {
     hostId: host.id,
     ownerId: host.id, // komu oddać koronę, gdy wróci po zerwaniu połączenia
     phase: 'lobby', // lobby | play | vote | result
-    settings: { game: 'pytania', impostors: 'auto', impostorKnows: true, seer: true, doctor: true, percival: true, milionMode: 'mix', czolkoMode: 'czolo', panstwaMode: 'klasyk' },
+    settings: { game: 'pytania', remote: false, // remote: gracie na odległość, przez rozmowę
+       impostors: 'auto', impostorKnows: true, seer: true, doctor: true, percival: true, milionMode: 'mix', czolkoMode: 'czolo', panstwaMode: 'klasyk' },
     players: [host],
     round: 0,
     usedQ: new Set(),
@@ -267,15 +270,28 @@ function finishVote(room) {
   const top = Object.keys(tally).filter((k) => tally[k] === max);
   const ejected = top.length === 1 ? top[0] : null;
   const caught = ejected && c.impIds.includes(ejected);
-  const gains = {};
-  const add = (id, n) => { gains[id] = (gains[id] || 0) + n; };
-  for (const [voter, target] of Object.entries(c.votes)) {
-    if (c.impIds.includes(target) && !c.impIds.includes(voter)) add(voter, 1);
-  }
-  for (const id of c.impIds) if (id !== ejected) add(id, 2);
-  for (const p of room.players) if (gains[p.id]) p.score += gains[p.id];
-  c.result = { tally, ejected, caught: !!caught, gains };
+  c.result = { tally, ejected, caught: !!caught, gains: {}, stolen: false };
   room.phase = 'result';
+  // Słowa: złapany impostor może jeszcze odgadnąć słowo załogi, punkty dopiero potem
+  c.pending = !!caught && c.game === 'slowa';
+  if (!c.pending) impostorPoints(room);
+}
+// Wieczór: 1 punkt za wygraną rundę, dla całej strony.
+function impostorPoints(room) {
+  const c = room.cur;
+  c.pending = false;
+  const crew = c.result.caught && !c.result.stolen;
+  for (const p of room.players) {
+    if (!c.cards[p.id] || c.impIds.includes(p.id) === crew) continue;
+    c.result.gains[p.id] = 1; p.score += 1;
+  }
+}
+// ocenia ktoś z załogi (bo zna słowo); gdy nikogo nie ma, gospodarz
+function canJudge(room, id) {
+  const c = room.cur;
+  if (!c || !c.pending) return false;
+  const crew = connected(room).filter((p) => c.cards[p.id] && !c.impIds.includes(p.id));
+  return crew.length ? crew.some((p) => p.id === id) : room.hostId === id;
 }
 
 // ---------- Wilkolak ----------
@@ -353,7 +369,7 @@ function resolveNight(room) {
   if (top.length) victim = pick(top);
   let protectedId = null, seerId = null;
   for (const id of w.alive) {
-    if (w.roles[id] === 'lekarz') protectedId = w.acts[id] || null;
+    if (w.roles[id] === 'lekarz' && w.night > 1) protectedId = w.acts[id] || null;
     if (w.roles[id] === 'widzaca') seerId = id;
   }
   w.seerResult = null;
@@ -362,7 +378,8 @@ function resolveNight(room) {
     w.seerResult = { target: t, wolf: w.roles[t] === 'wilk' };
   }
   w.deaths = [];
-  if (victim && victim !== protectedId) {
+  w.lastHeal = protectedId;
+  if (victim && victim !== protectedId && w.night > 1) { // pierwszej nocy nikt nie ginie
     w.alive.delete(victim);
     w.deaths.push({ id: victim, role: w.roles[victim] });
   }
@@ -370,6 +387,7 @@ function resolveNight(room) {
   room.phase = 'day';
   wolfFinish(room);
 }
+const NOBODY = 'nikt'; // głos za tym, żeby nikogo nie wieszać
 function resolveLynch(room) {
   const w = room.w;
   const tally = {};
@@ -377,11 +395,11 @@ function resolveLynch(room) {
   const max = Math.max(0, ...Object.values(tally));
   const top = Object.keys(tally).filter((k) => tally[k] === max);
   let ejected = null;
-  if (top.length === 1) {
+  if (top.length === 1 && top[0] !== NOBODY) {
     ejected = top[0];
     w.alive.delete(ejected);
   }
-  w.lynch = { ejected, role: ejected ? w.roles[ejected] : null, tally };
+  w.lynch = { ejected, role: ejected ? w.roles[ejected] : null, nobody: top.length === 1 && top[0] === NOBODY, tally };
   room.phase = 'wlynch';
   wolfFinish(room);
   // jesli gra sie skonczyla, wolfFinish ustawil 'wend'; lynch zostaje do pokazania
@@ -423,6 +441,7 @@ function wolfView(room, me, v) {
       ? Object.fromEntries(Object.entries(w.acts).filter(([id]) => w.roles[id] === 'wilk')) : undefined,
     seer: myRole === 'widzaca' && w.seerResult && (room.phase === 'day' || room.phase === 'wvote' || room.phase === 'wlynch') ? w.seerResult : null,
     myVote: w.votes[me.id] || null,
+    lastHeal: myRole === 'lekarz' ? w.lastHeal || null : undefined,
   };
   v.players.forEach((p) => {
     p.alive = w.alive.has(p.id);
@@ -450,6 +469,7 @@ function nextIn(room, key, ids) { // rotacja po graczach, bez powtorzen z rzedu
   return ids[room[key]];
 }
 function startShow(room) {
+  const prev = room.s;
   dropLeft(room);
   const game = room.settings.game;
   const players = connected(room);
@@ -476,18 +496,23 @@ function startShow(room) {
   } else if (game === 'agenci') {
     // 25 słów, których w tym pokoju jeszcze nie było
     if (!room.agentPool || room.agentPool.length < 25) room.agentPool = shuffle(AGENT_WORDS);
-    s = startAgents(ids, room.agentPool.splice(0, 25));
+    s = startAgents(ids, room.agentPool.splice(0, 25), room.settings.remote);
   } else if (game === 'czarne') {
     const item = RIDDLES[fresh('czarne', RIDDLES)];
     s = { kind: game, riddle: item.riddle, solution: item.solution, holderId: nextIn(room, 'holdIdx', ids), revealed: false };
   } else if (game === 'kalambury') {
-    const item = CHARADE_WORDS[fresh('kal', CHARADE_WORDS)];
+    room.mem = room.mem || {};
+    const item = party.drawWord(room.mem); // wspólna pula z Czółkiem
+    // partia: każdy pokazuje raz (do 4 osób dwa razy), potem 1 punkt wieczoru dla zwycięzcy
+    const on = prev && prev.kind === 'kalambury' && !prev.over ? prev : null;
     // zegar rusza dopiero, gdy pokazujący odkryje hasło
-    s = { kind: game, cat: item.cat, word: item.word, performerId: nextIn(room, 'perfIdx', ids), startedAt: null, guessed: null, revealed: false };
+    s = { kind: game, cat: item.cat, word: item.word, performerId: nextIn(room, 'perfIdx', ids), startedAt: null, guessed: null, revealed: false,
+      no: on ? on.no + 1 : 1, total: on ? on.total : ids.length * (ids.length <= 4 ? 2 : 1), pts: on ? on.pts : {}, over: false };
   } else if (game === 'ranking') {
     const item = RANKINGS[fresh('rank', RANKINGS)];
     s = { kind: game, title: item.title, items: item.items.slice(), rankerId: nextIn(room, 'rankIdx', ids),
-      order: shuffle(item.items.map((_, i) => i)), confirmed: false, revealed: false };
+      order: shuffle(item.items.map((_, i) => i)), confirmed: false, revealed: false,
+      guess: room.settings.remote && ids.length > 1 ? shuffle(item.items.map((_, i) => i)) : null };
   }
   room.round += 1;
   room.cur = null; room.w = null;
@@ -507,10 +532,12 @@ function showView(room, me, v) {
     if (me.id === s.holderId || s.revealed) out.solution = s.solution;
   } else if (s.kind === 'kalambury') {
     out.cat = s.cat; out.performerId = s.performerId; out.ageMs = s.startedAt ? Date.now() - s.startedAt : null; out.guessed = s.guessed;
+    out.no = s.no; out.total = s.total; out.pts = s.pts; out.over = s.over;
     if (me.id === s.performerId || s.revealed) out.word = s.word;
   } else if (s.kind === 'ranking') {
     out.title = s.title; out.items = s.items; out.rankerId = s.rankerId; out.confirmed = s.confirmed;
     if (me.id === s.rankerId || s.revealed) out.order = s.order;
+    out.guess = s.guess;
   }
   v.s = out;
   v.minPlayers = minFor(room.settings.game);
@@ -532,13 +559,28 @@ function startTable(room, ids) {
   evil.forEach((id, i) => { roles[id] = i === 0 ? 'zabojca' : (i === 1 && extra ? 'morgana' : 'slugus'); });
   return { kind: 'stol', roles, seats: shuffle(ids), leader: 0, quest: 0, results: [], rejects: 0,
     sizes: (TEAM_SIZES[n] || TEAM_SIZES[5]).map((x) => Math.min(x, n)),
-    stage: 'pick', team: [], cards: {}, winner: null, reason: '', revealed: false };
+    stage: 'pick', team: [], cards: {}, winner: null, reason: '', revealed: false,
+    remote: !!room.settings.remote, votes: {}, lastVote: null };
 }
 const isEvil = (r) => r === 'zabojca' || r === 'morgana' || r === 'slugus';
 const failsNeeded = (s) => (s.seats.length >= 7 && s.quest === 3 ? 2 : 1);
 function endTable(s, winner, reason) { s.stage = 'end'; s.winner = winner; s.reason = reason; s.revealed = true; }
-function nextLeader(s) { s.leader = (s.leader + 1) % s.seats.length; s.team = []; s.cards = {}; s.stage = 'pick'; }
-function tableAction(s, player, isHost, m) {
+function nextLeader(s) { s.leader = (s.leader + 1) % s.seats.length; s.team = []; s.cards = {}; s.votes = {}; s.stage = 'pick'; }
+function rejectTeam(s) {
+  s.rejects += 1;
+  if (s.rejects >= 5) endTable(s, 'zli', 'Pięć odrzuconych składów z rzędu.');
+  else nextLeader(s);
+}
+// zdalnie: głosy nad składem liczy apka, gdy oddadzą je wszyscy połączeni
+function tableSettle(room, s) {
+  if (s.stage !== 'vote' || !Object.keys(s.votes).length) return;
+  const live = liveIds(room);
+  if (!s.seats.every((id) => s.votes[id] !== undefined || !live.has(id))) return;
+  const all = Object.values(s.votes); const yes = all.filter(Boolean).length;
+  s.lastVote = { ok: yes > all.length / 2, votes: s.votes, team: s.team.slice() };
+  if (s.lastVote.ok) { s.stage = 'quest'; s.cards = {}; } else rejectTeam(s);
+}
+function tableAction(room, s, player, isHost, m) {
   const leader = s.seats[s.leader];
   const lead = player.id === leader || isHost;
   if (m.t === 'apick' && s.stage === 'pick' && lead && s.seats.includes(m.id)) {
@@ -546,12 +588,13 @@ function tableAction(s, player, isHost, m) {
     if (i >= 0) s.team.splice(i, 1);
     else if (s.team.length < s.sizes[s.quest]) s.team.push(m.id);
   } else if (m.t === 'asend' && s.stage === 'pick' && lead && s.team.length === s.sizes[s.quest]) {
-    s.stage = 'quest'; s.cards = {};
-  } else if (m.t === 'areject' && s.stage === 'pick' && lead) {
-    s.rejects += 1;
-    if (s.rejects >= 5) endTable(s, 'zli', 'Pięć odrzuconych składów z rzędu.');
-    else nextLeader(s);
-  } else if (m.t === 'aback' && s.stage === 'quest' && lead) {
+    s.stage = s.remote ? 'vote' : 'quest'; s.cards = {}; s.votes = {};
+  } else if (m.t === 'avote' && s.stage === 'vote' && s.seats.includes(player.id) && typeof m.ok === 'boolean') {
+    s.votes[player.id] = m.ok;
+    tableSettle(room, s);
+  } else if (m.t === 'areject' && s.stage === 'pick' && lead && !s.remote) {
+    rejectTeam(s);
+  } else if (m.t === 'aback' && (s.stage === 'quest' || s.stage === 'vote') && lead) {
     s.stage = 'pick'; s.cards = {};
   } else if (m.t === 'acard' && s.stage === 'quest' && s.team.includes(player.id) && typeof m.ok === 'boolean') {
     if (!m.ok && !isEvil(s.roles[player.id])) return;
@@ -585,6 +628,7 @@ function tableView(s, me, out) {
   else if (role && isEvil(role)) sees = ids.filter((id) => id !== me.id && isEvil(s.roles[id]));
   Object.assign(out, {
     role, sees, seats: s.seats, leaderId: s.seats[s.leader], quest: s.quest, sizes: s.sizes, results: s.results,
+    remote: s.remote, voted: Object.keys(s.votes), myTeamVote: s.votes[me.id] === undefined ? null : s.votes[me.id], lastVote: s.lastVote,
     rejects: s.rejects, stage: s.stage, team: s.team, played: Object.keys(s.cards), myCard: s.cards[me.id] || null,
     need: failsNeeded(s), nEvil: ids.filter((id) => isEvil(s.roles[id])).length, inGame: [...new Set(Object.values(s.roles))],
     winner: s.winner, reason: s.reason, roles: s.revealed ? s.roles : undefined,
@@ -592,17 +636,19 @@ function tableView(s, me, out) {
 }
 
 // ---------- Tajni agenci (dwie druzyny, plansza 25 slow) ----------
-function startAgents(ids, words) {
+function startAgents(ids, words, remote) {
   const mixed = shuffle(ids);
   const teams = {};
   mixed.forEach((id, i) => { teams[id] = i % 2 ? 'b' : 'r'; });
   const first = pick(['r', 'b']);
   const second = first === 'r' ? 'b' : 'r';
   const key = shuffle([...Array(9).fill(first), ...Array(8).fill(second), ...Array(7).fill('n'), 'x']);
-  return { kind: 'agenci', words, exCaps: [], key, open: Array(25).fill(false),
+  return { kind: 'agenci', remote: !!remote, clue: null, clues: [], words, exCaps: [], key, open: Array(25).fill(false),
     teams, caps: { r: mixed.find((id) => teams[id] === 'r') || null, b: mixed.find((id) => teams[id] === 'b') || null },
     turn: first, winner: null, reason: '', revealed: false };
 }
+const begun = (s) => s.open.some(Boolean) || s.clues.length > 0;
+function passTurn(s) { s.turn = other(s.turn); s.clue = null; }
 const other = (t) => (t === 'r' ? 'b' : 'r');
 function endAgents(s, winner, reason) { s.winner = winner; s.reason = reason; s.revealed = true; }
 // kto może zgadywać: połączeni z drużyny, bez kapitana i bez tych, co już widzieli klucz
@@ -610,30 +656,39 @@ const guessersOf = (room, s, t) => connected(room).filter((p) => s.teams[p.id] =
 // Kapitan zniknął w trakcie: zastąpi go ktoś z drużyny, o ile zostanie jeszcze ktoś do zgadywania.
 function canReplaceCap(room, s, id) {
   const t = s.teams[id];
-  if (!t || s.winner || !s.open.some(Boolean) || connected(room).some((p) => p.id === s.caps[t])) return false;
+  if (!t || s.winner || !begun(s) || connected(room).some((p) => p.id === s.caps[t])) return false;
   const free = guessersOf(room, s, t);
   return free.length >= 2 && free.some((p) => p.id === id);
 }
 // Zgaduje czlonek druzyny (nie kapitan). Gdy druzyna nie ma takiej osoby (testy), kapitan lub host.
 function canGuess(room, s, player) {
   if (s.winner) return false;
+  // zdalnie najpierw podpowiedź; bez połączonego kapitana gra się nie zatrzymuje
+  if (s.remote && !s.clue && connected(room).some((p) => p.id === s.caps[s.turn])) return false;
   const ops = guessersOf(room, s, s.turn);
   if (ops.length) return ops.some((p) => p.id === player.id);
   return player.id === s.caps[s.turn] || room.hostId === player.id;
 }
 function agentsAction(room, s, player, m) {
   if (s.revealed) return;
-  const started = s.open.some(Boolean);
-  if (m.t === 'gopen' && Number.isInteger(m.i) && m.i >= 0 && m.i < 25 && !s.open[m.i] && canGuess(room, s, player)) {
+  const started = begun(s);
+  if (m.t === 'gclue' && s.remote && !s.clue && s.caps[s.turn] === player.id) {
+    const word = String(m.word || '').trim().slice(0, 30);
+    if (!word || /\s/.test(word)) return 'Podpowiedź to jedno słowo.';
+    if (s.words.some((w, i) => !s.open[i] && w.toLowerCase() === word.toLowerCase())) return 'To słowo leży na planszy.';
+    if (!Number.isInteger(m.n) || m.n < 1 || m.n > 9) return 'Wybierz liczbę od 1 do 9.';
+    s.clue = { word, n: m.n, left: m.n + 1 };
+    s.clues.push({ t: s.turn, word, n: m.n });
+  } else if (m.t === 'gopen' && Number.isInteger(m.i) && m.i >= 0 && m.i < 25 && !s.open[m.i] && canGuess(room, s, player)) {
     s.open[m.i] = true;
     const k = s.key[m.i];
     if (k === 'x') return endAgents(s, other(s.turn), 'Trafiony zamachowiec.');
     for (const t of ['r', 'b']) {
       if (s.key.every((x, i) => x !== t || s.open[i])) return endAgents(s, t, 'Wszyscy agenci odnalezieni.');
     }
-    if (k !== s.turn) s.turn = other(s.turn);
+    if (k !== s.turn || (s.clue && --s.clue.left <= 0)) passTurn(s); // najwyżej o 1 więcej niż liczba
   } else if (m.t === 'gend' && canGuess(room, s, player)) {
-    s.turn = other(s.turn);
+    passTurn(s);
   } else if (m.t === 'gteam' && !started && s.teams[player.id]) {
     const from = s.teams[player.id];
     s.teams[player.id] = other(from);
@@ -652,7 +707,7 @@ function agentsView(room, s, me, out) {
   Object.assign(out, {
     words: s.words, teams: s.teams, caps: s.caps, turn: s.turn, winner: s.winner, reason: s.reason, cap,
     can: canGuess(room, s, me), canCap: canReplaceCap(room, s, me.id), exCap: s.exCaps.includes(me.id) && !cap,
-    started: s.open.some(Boolean),
+    started: begun(s), remote: s.remote, clue: s.clue, clues: s.clues, giveClue: s.remote && !s.winner && !s.clue && s.caps[s.turn] === me.id,
     colors: s.key.map((k, i) => (s.open[i] || s.revealed ? k : null)), open: s.open,
     key: cap || s.revealed ? s.key : undefined,
     left: { r: s.key.filter((k, i) => k === 'r' && !s.open[i]).length, b: s.key.filter((k, i) => k === 'b' && !s.open[i]).length },
@@ -675,7 +730,7 @@ function view(room, me) {
       id: p.id, name: p.name, connected: p.connected, score: p.score, fails: p.fails, av: p.av, col: p.col,
       ready: !!(c && room.phase === 'play' && c.ready.has(p.id)),
       voted: !!(c && room.phase === 'vote' && c.votes[p.id]),
-      imp: showRoles && c ? c.impIds.includes(p.id) : undefined,
+      imp: showRoles && c && !c.pending ? c.impIds.includes(p.id) : undefined,
     })),
     knocks: room.hostId === me.id ? [...room.knocks.keys()].map((id) => room.players.find((p) => p.id === id && !p.connected)).filter(Boolean).map((p) => ({ id: p.id, name: p.name })) : [],
     impostorsNow: room.settings.game === 'wilkolak' ? wolfCount(room) : impostorCount(room),
@@ -694,7 +749,8 @@ function view(room, me) {
   }
   if (c && room.phase === 'result') {
     const g = c.game;
-    v.result = {
+    if (c.pending) v.result = { ejected: c.result.ejected, caught: true, pending: true, judge: canJudge(room, me.id), impIds: [], game: g, label: c.item.cat };
+    else v.result = {
       ...c.result,
       impIds: c.impIds,
       game: g,
@@ -827,6 +883,7 @@ wss.on('connection', (ws) => {
         if (['mix', 'milion', 'dycha'].includes(m.milionMode)) s.milionMode = m.milionMode;
         if (['czolo', 'reszta'].includes(m.czolkoMode)) s.czolkoMode = m.czolkoMode;
         if (['klasyk', 'impreza'].includes(m.panstwaMode)) s.panstwaMode = m.panstwaMode;
+        if (typeof m.remote === 'boolean') s.remote = m.remote;
         if (typeof m.percival === 'boolean') s.percival = m.percival;
         if (typeof m.seer === 'boolean') s.seer = m.seer;
         if (typeof m.doctor === 'boolean') s.doctor = m.doctor;
@@ -850,7 +907,7 @@ wss.on('connection', (ws) => {
         break;
       }
       case 'next': {
-        if (!isHost || (room.phase !== 'result' && room.phase !== 'wend')) return;
+        if (!isHost || (room.phase !== 'result' && room.phase !== 'wend') || (room.phase === 'result' && c && c.pending)) return;
         const err = startRound(room);
         if (err) return fail(err);
         break;
@@ -861,14 +918,15 @@ wss.on('connection', (ws) => {
         dropLeft(room);
         break;
       }
-      case 'apick': case 'asend': case 'areject': case 'aback': case 'acard': case 'akill': {
+      case 'apick': case 'avote': case 'asend': case 'areject': case 'aback': case 'acard': case 'akill': {
         if (room.phase !== 'show' || !room.s || room.s.kind !== 'stol') return;
-        tableAction(room.s, player, isHost, m);
+        tableAction(room, room.s, player, isHost, m);
         break;
       }
-      case 'gopen': case 'gend': case 'gteam': case 'gcap': {
+      case 'gclue': case 'gopen': case 'gend': case 'gteam': case 'gcap': {
         if (room.phase !== 'show' || !room.s || room.s.kind !== 'agenci') return;
-        agentsAction(room, room.s, player, m);
+        const err = agentsAction(room, room.s, player, m);
+        if (typeof err === 'string') return fail(err);
         break;
       }
       case 'p': { // ruch w grze rundowej
@@ -891,8 +949,26 @@ wss.on('connection', (ws) => {
         if (!isHost && player.id !== active) return;
         // nowe rozdanie dopiero po końcu partii, żeby nie skasować jej przypadkiem
         if (isRounds(sh.kind) && !sh.over) return;
+        // ostatnia runda Kalamburów bez odsłonięcia: najpierw wynik partii
+        if (sh.kind === 'kalambury' && !sh.over && sh.no >= sh.total) { sh.revealed = true; sh.over = true; break; }
         const err = startShow(room);
         if (err) return fail(err);
+        break;
+      }
+      case 'sknow': { // Czarne historie: ktoś zna zagadkę, więc losujemy inną dla tej samej osoby
+        const sh = room.s;
+        if (room.phase !== 'show' || !sh || sh.kind !== 'czarne' || sh.revealed) return;
+        room.holdIdx -= 1;
+        const err = startShow(room);
+        if (err) return fail(err);
+        break;
+      }
+      case 'rgmove': { // zdalnie: grupa układa wspólny typ
+        const sh = room.s;
+        if (room.phase !== 'show' || !sh || sh.kind !== 'ranking' || !sh.guess || sh.revealed || sh.rankerId === player.id) return;
+        const i = sh.guess.indexOf(m.x); const j = i + (m.d === -1 ? -1 : 1);
+        if (i < 0 || j < 0 || j >= sh.guess.length) return;
+        [sh.guess[i], sh.guess[j]] = [sh.guess[j], sh.guess[i]];
         break;
       }
       case 'sreveal': {
@@ -902,6 +978,7 @@ wss.on('connection', (ws) => {
         if (player.id !== active && !isHost) return;
         if (sh.kind === 'ranking' && !sh.confirmed) return fail('Najpierw zatwierdź ranking.');
         sh.revealed = true;
+        if (sh.kind === 'kalambury' && sh.no >= sh.total) sh.over = true;
         break;
       }
       case 'kstart': {
@@ -916,7 +993,8 @@ wss.on('connection', (ws) => {
         const who = room.players.find((p) => p.id === m.id && p.id !== player.id);
         if (!who) return;
         sh.guessed = who.id; sh.revealed = true;
-        who.score += 1; player.score += 1;
+        for (const id of [who.id, player.id]) sh.pts[id] = (sh.pts[id] || 0) + 1;
+        if (sh.no >= sh.total) sh.over = true;
         break;
       }
       case 'rorder': {
@@ -942,6 +1020,7 @@ wss.on('connection', (ws) => {
         if (!w.alive.has(m.target)) return;
         const hasOther = [...w.alive].some((id) => w.roles[id] !== 'wilk');
         if (hasOther && w.roles[player.id] === 'wilk' && w.roles[m.target] === 'wilk') return fail('Wilkołaki nie jedzą swoich.');
+        if (w.roles[player.id] === 'lekarz' && m.target === w.lastHeal && w.alive.size > 1) return fail('Tej osoby pilnowałeś poprzedniej nocy. Wybierz kogoś innego.');
         w.acts[player.id] = m.target;
         wolfProgress(room);
         break;
@@ -967,6 +1046,12 @@ wss.on('connection', (ws) => {
         else return;
         break;
       }
+      case 'iguess': { // czy złapany impostor odgadł słowo załogi
+        if (room.phase !== 'result' || !canJudge(room, player.id) || typeof m.ok !== 'boolean') return;
+        c.result.stolen = m.ok;
+        impostorPoints(room);
+        break;
+      }
       case 'endvote': {
         if (!isHost || room.phase !== 'vote' || !c) return;
         finishVote(room);
@@ -975,7 +1060,7 @@ wss.on('connection', (ws) => {
       case 'wvote': {
         const w = room.w;
         if (room.phase !== 'wvote' || !w || !w.alive.has(player.id)) return;
-        if (m.target === player.id || !w.alive.has(m.target)) return;
+        if (m.target !== NOBODY && (m.target === player.id || !w.alive.has(m.target))) return;
         w.votes[player.id] = m.target;
         wolfProgress(room);
         break;

@@ -1,5 +1,6 @@
 'use strict';
 process.env.WOLF_THINK_MS = '300';
+process.env.OSZUST_MS = '0';
 // Test end-to-end: 5 graczy, runda pytan, glosowanie, wynik, runda slow, rejoin.
 const assert = require('assert');
 const WebSocket = require('ws');
@@ -175,6 +176,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   holder.send({ t: 'snext' }); await wait(80);
   assert(!host.state.s.revealed, 'nowa zagadka po snext');
 
+  const rid = host.state.s.riddle; const hid = host.state.s.holderId; live.find((c) => c.me === hid).send({ t: 'sknow' }); await wait(50);
+  assert.notStrictEqual(host.state.s.riddle, rid, 'znam to: inna zagadka'); assert.strictEqual(host.state.s.holderId, hid, 'ta sama osoba');
+
   // kalambury: haslo tylko dla pokazujacego, rotacja
   await startGame('kalambury');
   assert.strictEqual(live.filter((c) => c.state.s.word).length, 1, 'haslo widzi tylko pokazujacy');
@@ -187,10 +191,15 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const perf = live.find((c) => c.me === host.state.s.performerId); const lucky = live.find((c) => c !== perf);
   lucky.send({ t: 'kstart' }); await wait(40); assert.strictEqual(host.state.s.ageMs, null);
   perf.send({ t: 'kstart' }); await wait(40); assert(host.state.s.ageMs !== null, 'zegar ruszyl');
-  const pts = (c) => host.state.players.find((p) => p.id === c.me).score; const was = [pts(perf), pts(lucky)];
+  const pts = (c) => host.state.players.find((p) => p.id === c.me).score; const was = pts(perf); const gp = (c) => host.state.s.pts[c.me] || 0;
   lucky.send({ t: 'kguess', id: lucky.me }); await wait(40); assert(!host.state.s.revealed, 'zglasza tylko pokazujacy');
   perf.send({ t: 'kguess', id: lucky.me }); perf.send({ t: 'kguess', id: lucky.me }); await wait(60);
-  assert.deepStrictEqual([pts(perf), pts(lucky)], [was[0] + 1, was[1] + 1]);
+  assert.deepStrictEqual([gp(perf), gp(lucky), pts(perf)], [1, 1, was], 'punkty w grze, nie wieczoru');
+  for (let k = host.state.s.no; k < host.state.s.total; k++) { host.send({ t: 'snext' }); await wait(30); }
+  assert(!host.state.s.over); host.send({ t: 'snext' }); await wait(40);
+  assert(host.state.s.over && host.state.s.revealed, 'koniec partii po ostatnim'); assert.deepStrictEqual([pts(perf), pts(lucky)].map((v) => v > 0), [true, true]);
+  assert.strictEqual(pts(perf), was + 1, 'wygrana partia = 1 punkt'); host.send({ t: 'snext' }); await wait(40);
+  assert.strictEqual(host.state.s.no, 1); assert.deepStrictEqual(host.state.s.pts, {});
 
   // ranking: ranker uklada, zatwierdza, nikt inny nie widzi kolejnosci przed pokazaniem
   await startGame('ranking');
@@ -357,7 +366,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   await lateAndHost(port);
   await badRequests(port);
+  await remoteAndFixes(port);
   timedRules();
+  oszustRules();
   makaoKings();
   kentRules();
   durenRules();
@@ -408,6 +419,81 @@ function makaoKings() {
   assert.strictEqual(s.turn, 1);
   cards.action(s, at(s, 1), false, { a: 'take' });
   assert.strictEqual(s.turn, 0);
+}
+function oszustRules() {
+  const cards = require('./cards');
+  const s = cards.start('oszust', ['a', 'b', 'c']); const [x, y, z] = s.seats; s.turn = 0;
+  cards.action(s, x, false, { a: 'play', cards: [s.hands[x][0]], rank: 'Q' });
+  s.holdUntil = Date.now() + 5000;
+  const c = [s.hands[y][0]];
+  assert(cards.action(s, y, false, { a: 'play', cards: c, rank: 'Q' }), 'najpierw czas na sprawdzenie');
+  s.holdUntil = 0;
+  assert(cards.action(s, y, false, { a: 'play', cards: c, rank: 'A' }), 'za daleko');
+  assert.strictEqual(cards.action(s, y, false, { a: 'play', cards: c, rank: 'K' }), null); assert.strictEqual(s.claim, 'K');
+  s.holdUntil = Date.now() + 5000;
+  cards.action(s, x, false, { a: 'check', n: s.moves }); assert(s.reveal && s.reveal.claim === 'K', 'sprawdzac mozna od razu');
+  s.turn = s.seats.indexOf(z); s.claim = null; s.last = null; s.hands[z] = ['5S'];
+  cards.action(s, z, false, { a: 'play', cards: ['5S'], rank: '5' }); s.holdUntil = Date.now() + 5000;
+  assert(cards.action(s, x, false, { a: 'let' }) && !s.over, 'nie mozna od razu puscic'); s.holdUntil = 0;
+  cards.action(s, s.seats[s.turn], false, { a: 'let' }); assert.strictEqual(s.winner, z);
+}
+// Tryb zdalny, ostatnia szansa impostora, Lekarz, „nikogo nie wieszamy”.
+async function remoteAndFixes(port) {
+  const l = [];
+  for (let i = 0; i < 6; i++) { const c = client(port); await c.open; c.send(i ? { t: 'join', code: l[0].code, name: 'R' + i } : { t: 'create', name: 'R0' }); await wait(40); l.push(c); }
+  const h = l[0]; const S = () => h.state.s; const by = (id) => l.find((c) => c.me === id);
+  const run = async (game, o) => { h.send({ t: 'lobby' }); h.send({ t: 'settings', game, ...o }); h.send({ t: 'start' }); await wait(70); };
+  const score = (c) => h.state.players.find((p) => p.id === c.me).score;
+  // slowa: zlapany impostor zgaduje
+  for (const ok of [true, false]) {
+    await run('slowa', { impostors: 1 }); const imp = l.find((c) => c.state.card.hint); const crew = l.filter((c) => c !== imp); const was = l.map(score);
+    h.send({ t: 'forcevote' }); await wait(30); l.forEach((c) => c.send({ t: 'vote', target: c === imp ? crew[0].me : imp.me })); await wait(60);
+    const r = h.state.result; assert(r.pending && !r.crewText && h.state.players.every((p) => p.imp === undefined), 'slowa jeszcze ukryte');
+    imp.send({ t: 'iguess', ok: true }); await wait(30); assert(h.state.result.pending, 'impostor sam nie ocenia');
+    h.send({ t: 'next' }); await wait(30); assert.strictEqual(h.state.phase, 'result');
+    crew[1].send({ t: 'iguess', ok }); await wait(40); assert.strictEqual(h.state.result.stolen, ok); assert(h.state.result.crewText);
+    l.forEach((c, i) => assert.strictEqual(score(c) - was[i], (c === imp) === ok ? 1 : 0));
+  }
+  // wilkolak: pierwsza noc bez ofiar, lekarz nie powtarza, glos na nikogo
+  await run('wilkolak', { impostors: 1, seer: true, doctor: true });
+  const role = (x) => l.find((c) => c.state.w.role === x); const wolf = role('wilk'); const doc = role('lekarz'); const vic = role('wies');
+  const night = async (heal) => { await wait(320); l.forEach((c) => c.send({ t: 'wact', target: c === doc ? heal.me : c === wolf ? vic.me : doc.me })); await wait(60); };
+  await night(doc); assert.strictEqual(h.state.phase, 'day'); assert.strictEqual(h.state.w.deaths.length, 0, 'pierwsza noc');
+  const day = async () => { l.forEach((c) => c.send({ t: 'wready' })); await wait(60); l.forEach((c) => c.send({ t: 'wvote', target: 'nikt' })); await wait(60); };
+  await day(); assert.strictEqual(h.state.phase, 'wlynch'); assert(h.state.w.lynch.nobody && h.state.w.alive.length === 6);
+  h.send({ t: 'wnext' }); await wait(30); await night(vic); assert.strictEqual(h.state.w.deaths.length, 0, 'uratowany');
+  await day(); h.send({ t: 'wnext' }); await wait(30); assert.strictEqual(doc.state.w.lastHeal, vic.me); assert.strictEqual(wolf.state.w.lastHeal, undefined);
+  await night(vic); assert.strictEqual(h.state.phase, 'night', 'lekarz musi zmienic osobe');
+  doc.send({ t: 'wact', target: doc.me }); await wait(50); assert.strictEqual(h.state.w.deaths[0].id, vic.me);
+  // Tajni agenci zdalnie: podpowiedz, limit
+  await run('agenci', { remote: true }); let t = S().turn; const cap = by(S().caps[t]); const op = l.find((c) => c.state.s.teams[c.me] === t && c !== cap);
+  const mine = cap.state.s.key.map((k, i) => (k === t ? i : -1)).filter((i) => i >= 0);
+  op.send({ t: 'gopen', i: mine[0] }); await wait(30); assert(!S().open[mine[0]], 'najpierw podpowiedz');
+  op.send({ t: 'gclue', word: 'lato', n: 1 }); cap.send({ t: 'gclue', word: 'dwa slowa', n: 1 }); cap.send({ t: 'gclue', word: S().words[0], n: 1 }); await wait(40); assert(!S().clue);
+  cap.send({ t: 'gclue', word: 'lato', n: 1 }); await wait(30); assert.deepStrictEqual(S().clue, { word: 'lato', n: 1, left: 2 });
+  op.send({ t: 'gopen', i: mine[0] }); await wait(30); assert.strictEqual(S().turn, t);
+  op.send({ t: 'gopen', i: mine[1] }); await wait(30); assert.notStrictEqual(S().turn, t, 'liczba + 1'); assert(!S().clue);
+  const c2 = by(S().caps[S().turn]); c2.ws.close(); await wait(40);
+  assert(l.some((c) => c !== c2 && c.state.s.can), 'bez kapitana gra sie nie zatrzymuje');
+  const nc = client(port); await nc.open; nc.send({ t: 'rejoin', code: h.code || l[1].code, token: c2.token }); await wait(50); l[l.indexOf(c2)] = nc;
+  const H = () => l.find((c) => c.state.hostId === c.me);
+  const run2 = async (game) => { H().send({ t: 'lobby' }); await wait(30); H().send({ t: 'settings', game }); H().send({ t: 'start' }); await wait(60); };
+  // Okragly Stol zdalnie: glosowanie w apce
+  await run2('stol'); const st = () => l[1].state.s;
+  for (const [yes, stage] of [[3, 'pick'], [4, 'quest']]) {
+    const lead = by(st().leaderId); st().seats.slice(0, st().sizes[0]).forEach((id) => lead.send({ t: 'apick', id })); lead.send({ t: 'asend' }); await wait(40);
+    assert.strictEqual(st().stage, 'vote'); l.slice(0, 5).forEach((c, i) => c.send({ t: 'avote', ok: i < yes })); await wait(30);
+    assert.strictEqual(st().stage, 'vote'); assert(!st().lastVote || st().lastVote.ok === false, 'glosy ukryte do konca');
+    l[5].send({ t: 'avote', ok: false }); await wait(30); assert.strictEqual(st().stage, stage); assert.strictEqual(st().lastVote.ok, yes > 3);
+  }
+  assert.strictEqual(st().rejects, 1);
+  // Ranking zdalnie: wspolny typ; Czolko tylko u reszty
+  await run2('ranking'); const rk = by(st().rankerId); const o1 = l.find((c) => c !== rk); const g = st().guess.slice();
+  rk.send({ t: 'rgmove', x: g[0], d: 1 }); o1.send({ t: 'rgmove', x: g[0], d: -1 }); await wait(30); assert.deepStrictEqual(st().guess, g);
+  o1.send({ t: 'rgmove', x: g[0], d: 1 }); await wait(30); assert.deepStrictEqual(st().guess.slice(0, 2), [g[1], g[0]]);
+  await run2('czolko'); assert.strictEqual(st().mode, 'reszta');
+  for (const c of l) c.ws.close();
+  console.log('  tryb zdalny i naprawy OK');
 }
 function kentRules() {
   const cards = require('./cards');
@@ -564,7 +650,7 @@ function partyRules() {
   assert.strictEqual(s.stage, 'judge');
   assert(look(s, hero).entries.every((e) => !e.id), 'autorzy ukryci');
   act(s, rest[0], { a: 'pick', i: 0 }); assert.strictEqual(s.stage, 'judge', 'wybiera tylko sedzia');
-  act(s, hero, { a: 'pick', i: 0 }); assert.strictEqual(Object.values(s.pts).reduce((a, b) => a + b), 1);
+  act(s, hero, { a: 'pick', i: s.entries.findIndex((e) => e.id) }); assert.strictEqual(s.entries.length, 4, 'trzy osoby i los'); assert.strictEqual(Object.values(s.pts).reduce((a, b) => a + b), 1);
   // rozlaczony nie blokuje
   s = party.start('fala', ids, {}, {}); hero = look(s, 'a').heroId; rest = ids.filter((x) => x !== hero);
   act(s, rest[0], { a: 'ans', v: 1 }); act(s, rest[1], { a: 'ans', v: 1 });
@@ -669,10 +755,10 @@ function timedRules() {
   s = party.start('panstwa', ids, {}, { panstwaMode: 'klasyk' }); s.letter = 'S';
   const put = (id, list) => list.forEach((v, i) => act(s, id, { a: 'draft', i, v, no: s.no, l: s.letter }));
   put('a', ['Szwecja', 'Sopot', 'Świat', 'Słoń', 'Sosna', '']);
-  act(s, 'a', { a: 'stop' }); assert(!s.endAt, 'STOP dopiero z kompletem');
+  act(s, 'a', { a: 'stop' }); assert(!s.fin.length && s.endAt - Date.now() > 100000, 'STOP dopiero z kompletem, limit 2 min');
   put('a', ['Szwecja', 'Sopot', 'Świat', 'Słoń', 'Sosna', 'Stół']);
   put('b', ['szwecja ', 'Suwałki', 'Łódź', '', '', 'Sxx']);
-  act(s, 'a', { a: 'stop' }); assert(s.endAt > Date.now());
+  act(s, 'a', { a: 'stop' }); assert(s.endAt > Date.now() && s.endAt < Date.now() + 11000);
   assert(!look(s, 'b').table, 'odpowiedzi ukryte'); party.expire(s); assert.strictEqual(s.stage, 'check');
   act(s, 'b', { a: 'bad', i: 5, key: 'sxx' }); assert.strictEqual(s.bad['5:sxx'], undefined, 'swojej nie skreslam');
   act(s, 'c', { a: 'bad', i: 5, key: 'sxx' }); assert(look(s, 'a').table[5].find((g) => g.key === 'sxx').ok, '1 z 3 to za malo');

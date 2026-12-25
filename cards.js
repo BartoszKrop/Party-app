@@ -243,6 +243,12 @@ function panAction(s, id, m) {
 }
 
 // ---------- Oszust ----------
+const CHECK_MS = Number(process.env.OSZUST_MS || 3000); // tyle reszta ma na sprawdzenie, zanim ktoś dołoży karty
+const LAST_MS = CHECK_MS && CHECK_MS + 2000; // po ostatniej karcie trochę dłużej
+// zgłosić można tę samą wartość albo sąsiednią
+const near = (r) => RANKS.filter((_, i) => Math.abs(i - RANKS.indexOf(r)) <= 1);
+// przy dwóch osobach sprawdzić może tylko ta, której jest tura, więc nie ma na co czekać
+const oszustHold = (s) => (s.last && s.seats.length > 2 ? Math.max(0, s.holdUntil - Date.now()) : 0);
 function oszustWin(s, id) { s.over = true; s.winner = id; }
 function oszustAction(s, id, m) {
   if (m.a === 'check') {
@@ -263,19 +269,24 @@ function oszustAction(s, id, m) {
   const hand = s.hands[id];
   if (m.a === 'play') {
     if (s.pendingWin === id) return null;
+    if (oszustHold(s)) return 'Chwila, inni mogą jeszcze sprawdzić.';
     if (!owned(hand, m.cards, 4, false)) return 'Wybierz od 1 do 4 kart.';
     if (!s.claim && !RANKS.includes(m.rank)) return 'Wybierz, jaką wartość zgłaszasz.';
     if (s.pendingWin) return oszustWin(s, s.pendingWin), null; // dołożenie kart = puszczam
-    if (!s.claim) s.claim = m.rank;
+    const claim = m.rank === undefined ? s.claim : m.rank;
+    if (s.claim && !near(s.claim).includes(claim)) return 'Zgłoś tę samą wartość albo o 1 wyższą lub niższą.';
+    s.claim = claim;
     remove(hand, m.cards);
     s.pile.push(...m.cards);
     s.last = { id, cards: m.cards.slice() };
     s.reveal = null;
     s.moves += 1;
     if (!hand.length) s.pendingWin = id;
+    s.holdUntil = Date.now() + (hand.length ? CHECK_MS : LAST_MS);
     log(s, id, 'kładzie ' + m.cards.length + ' × „' + s.claim + '”');
     s.turn = nextWithCards(s, s.turn);
   } else if (m.a === 'let' && s.pendingWin) {
+    if (oszustHold(s)) return 'Chwila, inni mogą jeszcze sprawdzić.';
     oszustWin(s, s.pendingWin);
   }
   return null;
@@ -527,7 +538,7 @@ function view(s, id, out) {
     });
   } else if (s.kind === 'oszust') {
     Object.assign(out, {
-      claim: s.claim, pileN: s.pile.length, moves: s.moves, pendingWin: s.pendingWin, reveal: s.reveal,
+      claim: s.claim, near: s.claim ? near(s.claim) : [], holdMs: s.over ? 0 : oszustHold(s), pileN: s.pile.length, moves: s.moves, pendingWin: s.pendingWin, reveal: s.reveal,
       last: s.last && { id: s.last.id, n: s.last.cards.length },
     });
   } else if (s.kind === 'kent') {

@@ -14,6 +14,7 @@ const PARTY_GAMES = ['fala', 'milion', 'zdanie', 'czolko', 'panstwa'];
 const LETTERS = [...'ABCDEFGHIJKLŁMNOPRSTUWZ'];
 const COUNT_MS = 3000; // „3, 2, 1” przed Czółkiem
 const GUESS_MS = 60000;
+const LIMIT_MS = 120000; // Państwa-miasta: najdłuższa runda, nawet bez STOP
 const STOP_MS = 10000; // tyle mają pozostali po pierwszym STOP
 const ECHO_MS = 1200; // kiwnięcie i kliknięcie za to samo hasło liczą się raz
 const GRACE_MS = 600; // zapas na dosłanie ostatnich liter
@@ -34,12 +35,13 @@ function draw(mem, key, list) {
   if (!mem[key] || !mem[key].length) mem[key] = shuffle(list.map((_, i) => i));
   return list[mem[key].pop()];
 }
+const drawWord = (mem) => draw(mem, 'czolko', WORDS); // wspólna pula Czółka i Kalamburów
 const gaps = (t) => Math.max(1, t.split('____').length - 1);
 
 function start(kind, ids, mem, settings) {
   if (ids.length > MAX[kind]) return 'Ta gra jest dla najwyżej ' + MAX[kind] + ' osób.';
   const seats = shuffle(ids);
-  const s = { kind, seats, mem, mode: { milion: settings.milionMode, czolko: settings.czolkoMode, panstwa: settings.panstwaMode }[kind], endAt: null, heroIdx: -1, no: 0, total: null, over: false,
+  const s = { kind, seats, mem, mode: { milion: settings.milionMode, czolko: settings.remote ? 'reszta' : settings.czolkoMode, panstwa: settings.panstwaMode }[kind], endAt: null, heroIdx: -1, no: 0, total: null, over: false,
     pts: Object.fromEntries(seats.map((id) => [id, 0])) };
   if (kind === 'zdanie') {
     s.deck = shuffle(TEXT.odpowiedzi); s.discard = []; s.swapped = [];
@@ -73,11 +75,11 @@ function newCard(s) {
     s.type = s.mode === 'milion' || s.mode === 'dycha' ? s.mode : (s.no % 2 ? 'milion' : 'dycha');
     s.text = draw(s.mem, s.type, DEALS[s.type]);
   } else if (s.kind === 'czolko') {
-    s.words = []; s.word = draw(s.mem, 'czolko', WORDS); s.lastAt = 0; s.lastBy = null; s.tilt = false;
+    s.words = []; s.word = drawWord(s.mem); s.lastAt = 0; s.lastBy = null; s.tilt = false;
   } else if (s.kind === 'panstwa') {
     s.letter = draw(s.mem, 'litera', LETTERS);
     s.cats = CATS[s.mode] || CATS.klasyk;
-    s.texts = {}; s.fin = []; s.bad = {};
+    s.texts = {}; s.fin = []; s.bad = {}; s.endAt = Date.now() + LIMIT_MS + GRACE_MS;
   } else {
     s.text = draw(s.mem, 'zdania', TEXT.zdania);
     s.need = gaps(s.text);
@@ -128,6 +130,12 @@ function reveal(s) {
     s.entries = shuffle(Object.entries(s.ans).map(([id, cards]) => ({ id, cards })));
     s.stage = 'judge';
     if (!s.entries.length) nextRound(s);
+    else if (s.seats.length <= 4) { // mała grupa: dochodzi losowa odpowiedź od nikogo
+      if (s.deck.length < s.need) { s.deck = shuffle(s.deck.concat(s.discard)); s.discard = []; }
+      const cards = s.deck.splice(-s.need);
+      s.discard.push(...cards);
+      s.entries = shuffle([...s.entries, { id: null, cards }]);
+    }
     return;
   }
   s.stage = 'reveal';
@@ -163,7 +171,7 @@ function czolko(s, id, isHost, m, live) {
     if (s.lastBy && s.lastBy !== id && Date.now() - s.lastAt < ECHO_MS) return null;
     s.lastBy = id; s.lastAt = Date.now();
     s.words.push({ word: s.word.word, ok: m.ok });
-    s.word = draw(s.mem, 'czolko', WORDS);
+    s.word = drawWord(s.mem);
   } else if (m.a === 'end' && s.stage === 'go' && (hero || isHost)) endGuessing(s);
   else if (m.a === 'skip' && isHost) {
     if (s.stage === 'go') endGuessing(s);
@@ -211,7 +219,7 @@ function panstwa(s, id, isHost, m, live) {
     const full = s.cats.every((_, k) => norm((s.texts[id] || [])[k]));
     if (!s.fin.length && !full) return 'STOP dopiero, gdy wypełnisz wszystkie pola.';
     s.fin.push(id);
-    if (!s.endAt) s.endAt = Date.now() + STOP_MS + GRACE_MS;
+    if (s.fin.length === 1) s.endAt = Math.min(s.endAt, Date.now() + STOP_MS + GRACE_MS);
     settle(s, live);
   } else if (m.a === 'bad' && s.stage === 'check' && okCat) {
     const g = groups(s, i).find((x) => x.key === m.key);
@@ -290,9 +298,9 @@ function action(s, id, isHost, m, live) {
   } else if (m.a === 'pick' && s.stage === 'judge' && hero && s.entries[m.i]) {
     s.pick = m.i;
     const who = s.entries[m.i].id;
-    gainPts(s, who, 1);
+    if (who) gainPts(s, who, 1);
     s.stage = 'reveal';
-    if (s.pts[who] >= GOAL) s.over = true;
+    if (who && s.pts[who] >= GOAL) s.over = true;
   }
   return null;
 }
@@ -354,4 +362,4 @@ function viewTimed(s, me, out) {
   if (s.stage !== 'answer') out.table = s.cats.map((_, i) => groups(s, i));
 }
 
-module.exports = { PARTY_GAMES, start, action, view, result, settle, addSeat, expire };
+module.exports = { PARTY_GAMES, drawWord, start, action, view, result, settle, addSeat, expire };
