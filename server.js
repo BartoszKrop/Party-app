@@ -11,6 +11,7 @@ const { WebSocketServer } = require('ws');
 
 const cards = require('./cards');
 const party = require('./party');
+const nuta = require('./nuta');
 
 const PORT = process.env.PORT || 3000;
 const QUESTIONS = require('./data/questions.json');
@@ -201,7 +202,7 @@ function createRoom(host) {
     ownerId: host.id, // komu oddać koronę, gdy wróci po zerwaniu połączenia
     phase: 'lobby', // lobby | play | vote | result
     settings: { game: 'pytania', remote: false, // remote: gracie na odległość, przez rozmowę
-       impostors: 'auto', impostorKnows: true, seer: true, doctor: true, percival: true, milionMode: 'mix', czolkoMode: 'czolo', panstwaMode: 'klasyk' },
+       impostors: 'auto', impostorKnows: true, seer: true, doctor: true, percival: true, milionMode: 'mix', czolkoMode: 'czolo', panstwaMode: 'klasyk', nutaMode: 'mix', nutaPool: 'mix', nutaEra: 'mix', nutaStyle: 'mix' },
     players: [host],
     round: 0,
     usedQ: new Set(),
@@ -474,7 +475,7 @@ function wolfView(room, me, v) {
 }
 
 // ---------- Narzedzia narratora (czarne, kalambury, ranking) ----------
-const SHOW_MIN = { czarne: 1, kalambury: 1, ranking: 1, stol: 1, agenci: 1, makao: 1, pan: 1, oszust: 1, piotrus: 1, kent: 1, duren: 1, fala: 1, milion: 1, zdanie: 1, czolko: 1, panstwa: 1 };
+const SHOW_MIN = { czarne: 1, kalambury: 1, ranking: 1, stol: 1, agenci: 1, makao: 1, pan: 1, oszust: 1, piotrus: 1, kent: 1, duren: 1, fala: 1, milion: 1, zdanie: 1, czolko: 1, panstwa: 1, nuta: 1 };
 const isShow = (g) => Object.prototype.hasOwnProperty.call(SHOW_MIN, g);
 function minFor(game) {
   if (game === 'wilkolak') return WOLF_MIN;
@@ -542,7 +543,11 @@ function showView(room, me, v) {
   const s = room.s;
   const out = { kind: s.kind, revealed: s.revealed };
   if (cards.CARD_GAMES.includes(s.kind)) cards.view(s, me.id, out);
-  else if (party.PARTY_GAMES.includes(s.kind)) party.view(s, me.id, out);
+  else if (party.PARTY_GAMES.includes(s.kind)) {
+    party.view(s, me.id, out);
+    // obok siebie gra tylko telefon gospodarza, zdalnie każdy słucha u siebie
+    if (s.kind === 'nuta' && (s.remote || room.hostId === me.id)) out.audio = s.audio;
+  }
   else if (s.kind === 'stol') tableView(s, me, out);
   else if (s.kind === 'agenci') agentsView(room, s, me, out);
   else if (s.kind === 'czarne') {
@@ -751,6 +756,7 @@ function view(room, me) {
       imp: showRoles && c && !c.pending ? c.impIds.includes(p.id) : undefined,
     })),
     knocks: room.hostId === me.id ? [...room.knocks.keys()].map((id) => room.players.find((p) => p.id === id && !p.connected)).filter(Boolean).map((p) => ({ id: p.id, name: p.name })) : [],
+    songs: room.settings.game === 'nuta' ? nuta.songsFor(room.settings).length : undefined,
     impostorsNow: room.settings.game === 'wilkolak' ? wolfCount(room) : impostorCount(room),
   };
   if (room.settings.game === 'wilkolak' && room.w && room.phase !== 'lobby') return wolfView(room, me, v);
@@ -795,8 +801,15 @@ function schedule(room) {
     broadcast(room);
   }, Math.max(0, s.endAt - Date.now()));
 }
+// Co to leci?: piosenkę do rundy bierzemy z internetu, więc dochodzi chwilę później
+function loadSong(room) {
+  const s = room.phase === 'show' && room.s;
+  if (!s || s.kind !== 'nuta' || s.stage !== 'load' || s.loading) return;
+  nuta.load(s, () => room.s === s && room.phase === 'show').then((ok) => { if (ok) broadcast(room); }).catch((e) => console.error('nuta:', e));
+}
 function broadcast(room) {
   schedule(room);
+  loadSong(room);
   room.lastActive = Date.now();
   for (const p of room.players) {
     if (p.connected && p.ws) send(p.ws, { t: 'state', me: p.id, room: withLang(view(room, p), p.lang) });
@@ -903,6 +916,10 @@ wss.on('connection', (ws) => {
         if (['mix', 'milion', 'dycha'].includes(m.milionMode)) s.milionMode = m.milionMode;
         if (['czolo', 'reszta'].includes(m.czolkoMode)) s.czolkoMode = m.czolkoMode;
         if (['klasyk', 'impreza'].includes(m.panstwaMode)) s.panstwaMode = m.panstwaMode;
+        if (['mix', 'lata', 'kto'].includes(m.nutaMode)) s.nutaMode = m.nutaMode;
+        if (Object.keys(nuta.POOLS).includes(m.nutaPool)) s.nutaPool = m.nutaPool;
+        if (Object.keys(nuta.ERAS).includes(m.nutaEra)) s.nutaEra = m.nutaEra;
+        if (nuta.STYLES.includes(m.nutaStyle)) s.nutaStyle = m.nutaStyle;
         if (typeof m.remote === 'boolean') s.remote = m.remote;
         if (typeof m.percival === 'boolean') s.percival = m.percival;
         if (typeof m.seer === 'boolean') s.seer = m.seer;

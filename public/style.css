@@ -365,3 +365,23 @@ body{--c:#a78bff}
 .langbar select { font: inherit; font-size: 16px; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 10px; padding: 8px 10px; max-width: 62vw; }
 .langbar option { color: #14121f; background: #fff; }
 .orig { font-size: .72em; font-weight: 400; opacity: .7; }
+
+/* ---------- Co to leci? ---------- */
+.nno{text-align:center;margin:4px 0 10px}
+.nask{text-align:center;font-size:24px;line-height:1.2}
+.nplay{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:6px 16px;width:100%;padding:16px;border:0;border-radius:22px;background:var(--c);color:var(--ink);font:800 22px/1.1 Bricolage,system-ui,sans-serif;text-align:left;cursor:pointer;box-shadow:inset 0 -5px 0 #17132b2e}
+.nplay .disc{grid-row:1/3;width:68px;height:68px;border-radius:50%;background:radial-gradient(circle,var(--c) 0 5px,#ff7a70 6px 14px,#17132b 15px 20px,#3a3363 21px 22px,#17132b 23px 27px,#3a3363 28px 29px,#17132b 30px)}
+.nplay .disc::after{content:'';display:block;width:3px;height:12px;margin:3px auto 0;border-radius:2px;background:#fff8}
+.nplay.on .disc{animation:spin 1.8s linear infinite}
+.nplay>i{display:block;height:8px;border-radius:9px;background:#17132b2e;overflow:hidden}.nplay>i>i{display:block;height:100%;width:0;background:var(--ink)}
+.slate{border:8px solid #b98352;border-radius:20px;background:#20382f;margin:12px 0;padding:6px;text-align:center;font:800 32px/1.2 Bricolage,system-ui,sans-serif;overflow-wrap:anywhere}
+.slate>b{display:block;padding:14px 8px}
+.slate input{background:none;border:0;text-align:center;font:inherit;padding:14px 8px}.slate input::placeholder{color:#a9c4b8}
+.slate:focus-within{outline:3px solid var(--c);outline-offset:2px}
+.tens.ndec{grid-template-columns:repeat(4,1fr)}.ndec button{font-size:16px}
+.than{text-align:center;font-size:18px}
+.nsong{display:flex;align-items:center;gap:16px;margin:12px 0}.nsong img{border-radius:16px;flex:none}
+.nsong>div{min-width:0;overflow-wrap:anywhere}.nsong b,.nsong span,.nsong a{display:block}.nsong b{font-size:20px;line-height:1.2}
+.nsong .ny{font:800 42px/1 Bricolage,system-ui,sans-serif;color:var(--c)}.nsong a{color:var(--mut);font-size:14px;margin-top:4px;padding:6px 0}
+.pn .nsaid{display:block;font-size:16px;color:var(--tx)}
+@keyframes spin{to{transform:rotate(1turn)}}
