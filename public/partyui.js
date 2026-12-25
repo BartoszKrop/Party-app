@@ -88,7 +88,7 @@
   }
 
   // ---------- Dokończ zdanie ----------
-  const white = (x, c) => L.mark(x.esc(L.content(c, x.tr))); // biała karta w moim języku
+  const white = (x, c) => L.mark(x.esc(x.s.en ? c : L.content(c, x.tr))); // biała karta w moim języku
   function fill(x, cards) { // zdanie z wpisanymi odpowiedziami
     const { esc } = x;
     return x.s.text.replace(/[\uE000\uE001]/g, '').split('____').map((t, i, a) => L.mark(esc(t)) + (i < a.length - 1 ? (cards && cards[i] ? `<u>${white(x, cards[i])}</u>` : '<span class="gap"></span>') : '')).join('');

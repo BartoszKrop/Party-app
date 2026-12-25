@@ -645,6 +645,14 @@ function partyRules() {
     act(s, hero, { a: 'ans', v: real });
     assert.deepStrictEqual(rest.map((x) => s.pts[x]), want, mode);
   }
+  // talia Cards Against Humanity: biale i czerwone z cah.json
+  {
+    const cah = require('./data/cah.json');
+    const c = party.start('zdanie', ['a', 'b', 'c'], {}, { zdanieDeck: 'cah' });
+    assert(cah.zdania.includes(c.text) && c.need === 1 && c.text.split('____').length === 2, 'zdanie z talii CAH');
+    assert(Object.values(c.hands).flat().every((x) => cah.odpowiedzi.includes(x)), 'karty z talii CAH');
+  }
+
   // zdanie: autorzy tajni do wyboru
   s = party.start('zdanie', ids, {}, {});
   hero = look(s, 'a').heroId; rest = ids.filter((x) => x !== hero);

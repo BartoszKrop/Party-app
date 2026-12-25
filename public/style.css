@@ -385,3 +385,4 @@ body{--c:#a78bff}
 .nsong .ny{font:800 42px/1 Bricolage,system-ui,sans-serif;color:var(--c)}.nsong a{color:var(--mut);font-size:14px;margin-top:4px;padding:6px 0}
 .pn .nsaid{display:block;font-size:16px;color:var(--tx)}
 @keyframes spin{to{transform:rotate(1turn)}}
+.links a{color:var(--mut)}
