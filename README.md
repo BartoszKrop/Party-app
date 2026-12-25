@@ -45,3 +45,11 @@ Darmowy plan usypia po bezczynności, pierwsze wejście może trwać ok. pół m
 - `data/kalambury.json`: `{ "cat", "w": [hasła] }`
 - `data/rankings.json`: `{ "title", "items": [5 rzeczy] }`
 - `data/words.json`: `{ "cat", "crew", "imp", "hints": [3 skojarzenia] }`
+
+## Języki
+Polski, angielski, niemiecki. Domyślnie język telefonu (inny niż te trzy: angielski), wybór na dole ekranu. Każdy gracz w pokoju ma swój.
+- `public/lang.js`: teksty aplikacji `[pl, en, de]`; w kodzie zostaje polski, `public/i18n.js` podmienia go w gotowym HTML-u. Brak wpisu = tekst po polsku.
+- `public/rules.en.js`, `public/rules.de.js`: zasady gier.
+- `data/i18n/*.json`: treści gier `{ "polski tekst": ["en", "de"] }`. Po dodaniu treści w `data/` dopisz tu tłumaczenie, `npm test` pokaże, czego brakuje. Do tego czasu telefon tłumaczy ją automatem.
+- Wpisywane słowa (Państwa-miasta, podpowiedź w Tajnych agentach zdalnie) tłumaczy darmowe MyMemory, prosto z telefonu i tylko gdy autor gra w innym języku. Gdy tłumacz nie odpowiada albo skończy się dzienny limit, widać oryginał.
+- W Państwach-miastach to samo słowo w dwóch językach liczy się jak powtórka; Ł jest losowane tylko, gdy wszyscy grają po polsku.

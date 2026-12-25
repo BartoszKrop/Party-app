@@ -1,0 +1,14 @@
+{
+ "Państwo": ["Country","Land"],
+ "Miasto": ["City","Stadt"],
+ "Imię": ["First name","Vorname"],
+ "Zwierzę": ["Animal","Tier"],
+ "Roślina": ["Plant","Pflanze"],
+ "Rzecz": ["Thing","Gegenstand"],
+ "Jedzenie lub picie": ["Food or drink","Essen oder Getränk"],
+ "Marka": ["Brand","Marke"],
+ "Film, serial lub gra": ["Film, series or game","Film, Serie oder Spiel"],
+ "Coś, co znajdziesz w plecaku": ["Something you’d find in a backpack","Etwas, das man im Rucksack findet"],
+ "Najgorszy prezent": ["Worst present","Schlechtestes Geschenk"],
+ "Wymówka, żeby wyjść z imprezy": ["Excuse to leave a party","Ausrede, um von der Party zu verschwinden"]
+}

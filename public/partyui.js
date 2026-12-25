@@ -1,6 +1,7 @@
 'use strict';
 // Widok gier rundowych: Na jednej fali, Milion ale…, Dokończ zdanie, Czółko, Państwa-miasta.
 (function () {
+  const L = window.I18N;
   let key = ''; let since = 0;
   let dial = 50; let dragging = false; let sel = []; let pick = -1;
   let draft = []; let sent = {}; // Państwa-miasta: co wpisuję i co już dotarło na serwer
@@ -86,9 +87,10 @@
   }
 
   // ---------- Dokończ zdanie ----------
+  const white = (x, c) => L.mark(x.esc(L.content(c, x.tr))); // biała karta w moim języku
   function fill(x, cards) { // zdanie z wpisanymi odpowiedziami
     const { esc } = x;
-    return x.s.text.split('____').map((t, i, a) => esc(t) + (i < a.length - 1 ? (cards && cards[i] ? `<u>${esc(cards[i])}</u>` : '<span class="gap"></span>') : '')).join('');
+    return x.s.text.replace(/[\uE000\uE001]/g, '').split('____').map((t, i, a) => L.mark(esc(t)) + (i < a.length - 1 ? (cards && cards[i] ? `<u>${white(x, cards[i])}</u>` : '<span class="gap"></span>') : '')).join('');
   }
   function zdanie(x, hero) {
     const { s, esc, nameOf } = x;
@@ -99,12 +101,12 @@
       if (!s.answers) return `${red()}<div class="note">Jesteś sędzią. Przeczytaj zdanie na głos i poczekaj na białe karty.</div>${s.canReroll ? '<button class="btn ghost" data-p="reroll">Inne zdanie</button>' : ''}`;
       if (s.mine) return `${red(s.mine)}<p style="text-align:center">✔ Karta oddana. Czekamy na resztę.</p>`;
       return `${red(sel)}<div class="lbl">Twoje białe karty: wybierz ${s.need === 1 ? 'jedną' : s.need + ' (kolejność ma znaczenie)'}</div>
-        <div class="whites">${s.hand.map((c, i) => { const a = move('deal', i); const n = sel.indexOf(c); return `<button class="wc ${n >= 0 ? 'sel' : ''} ${a.cls}" ${a.st} data-white="${i}">${esc(c)}${n >= 0 && s.need > 1 ? `<i>${n + 1}</i>` : ''}</button>`; }).join('')}</div>
+        <div class="whites">${s.hand.map((c, i) => { const a = move('deal', i); const n = sel.indexOf(c); return `<button class="wc ${n >= 0 ? 'sel' : ''} ${a.cls}" ${a.st} data-white="${i}">${white(x, c)}${n >= 0 && s.need > 1 ? `<i>${n + 1}</i>` : ''}</button>`; }).join('')}</div>
         <div class="dock"><button class="btn red" data-p="cards" ${sel.length === s.need ? '' : 'disabled'}>Oddaję</button></div>
         ${s.canSwap ? '<button class="back" data-p="swap">Wymień wszystkie karty (raz na grę)</button>' : ''}`;
     }
     const chosen = s.stage === 'reveal' ? s.pick : pick;
-    const list = `<div class="whites">${s.entries.map((e, i) => { const a = move('deal', i); return `<button class="wc ${chosen === i ? 'sel' : ''} ${a.cls}" ${a.st} ${hero && s.stage === 'judge' ? `data-entry="${i}"` : 'disabled'}>${e.cards.map(esc).join('<hr>')}${e.id ? `<small>${esc(nameOf(e.id))}</small>` : s.stage === 'reveal' ? '<small>losowa karta</small>' : ''}</button>`; }).join('')}</div>`;
+    const list = `<div class="whites">${s.entries.map((e, i) => { const a = move('deal', i); return `<button class="wc ${chosen === i ? 'sel' : ''} ${a.cls}" ${a.st} ${hero && s.stage === 'judge' ? `data-entry="${i}"` : 'disabled'}>${e.cards.map((c) => white(x, c)).join('<hr>')}${e.id ? `<small>${esc(nameOf(e.id))}</small>` : s.stage === 'reveal' ? '<small>losowa karta</small>' : ''}</button>`; }).join('')}</div>`;
     if (s.stage === 'reveal') return `${red(s.entries[s.pick].cards)}<div class="res"><h2>${s.entries[s.pick].id ? `Punkt dla: ${esc(nameOf(s.entries[s.pick].id))}!` : 'Wygrała losowa karta, nikt nie dostaje punktu!'}</h2></div>${list}`;
     return `${red(chosen >= 0 ? s.entries[chosen].cards : null)}<div class="note">${hero ? 'Czytaj odpowiedzi na głos. Dotknij karty, żeby zobaczyć ją w zdaniu, i wybierz najśmieszniejszą.' : `Wybiera: <b>${esc(nameOf(s.heroId))}</b>. Nie zdradzaj, która karta jest twoja.`}${s.seats.length <= 4 ? ' Jedna odpowiedź jest losowa, od nikogo.' : ''}</div>${list}${hero ? `<div class="dock"><button class="btn red" data-p="pick" ${pick >= 0 ? '' : 'disabled'}>Ta wygrywa</button></div>` : ''}`;
   }
@@ -228,12 +230,31 @@
         ${fin ? '<p style="text-align:center">✔ Gotowe. Możesz jeszcze poprawiać, dopóki leci czas.</p>' : `<button class="btn red" id="pmstop">${s.done.length ? 'Gotowe' : 'STOP!'}</button>`}${waits}${host}`;
     }
     const shown = s.stage === 'check';
+    if (shown) twins(x);
     const table = s.cats.map((c, i) => `<div class="card pmc"><div class="lbl">${esc(c)}</div>${s.table[i].map((g) => {
       const own = g.ids.includes(me); const voted = g.votes.includes(me);
-      return `<div class="pmr ${g.ok ? '' : 'no'}"><div><b>${esc(g.text)}</b><small>${g.ids.map((id) => esc(nameOf(id))).join(', ')}${g.letter ? '' : ' · zła litera'}</small></div><span class="${g.pts ? 'gain' : 'fl'}">${g.pts}</span>${shown && s.inGame && !own && g.letter ? `<button class="${voted ? 'on' : ''}" data-bad="${i}" data-key="${esc(g.key)}" aria-label="Nie uznaję: ${esc(g.text)}">👎${g.votes.length ? ' ' + g.votes.length : ''}</button>` : g.votes.length ? `<span class="fl">👎 ${g.votes.length}</span>` : ''}</div>`;
+      return `<div class="pmr ${g.ok ? '' : 'no'}"><div><b>${g.texts.map((t) => L.user(t.text, t.lang)).join(' / ')}</b><small>${g.ids.map((id) => esc(nameOf(id))).join(', ')}${g.letter ? '' : ' · zła litera'}</small></div><span class="${g.pts ? 'gain' : 'fl'}">${g.pts}</span>${shown && s.inGame && !own && g.letter ? `<button class="${voted ? 'on' : ''}" data-bad="${i}" data-key="${esc(g.key)}" aria-label="Nie uznaję: ${L.mark(esc(g.text))}">👎${g.votes.length ? ' ' + g.votes.length : ''}</button>` : g.votes.length ? `<span class="fl">👎 ${g.votes.length}</span>` : ''}</div>`;
     }).join('') || '<p>Nikt nic nie wpisał.</p>'}</div>`).join('');
     const go = s.over ? '' : x.isHost ? `<div class="dock"><button class="btn red" data-p="next">${shown ? 'Zatwierdź punkty' : 'Następna litera'}</button></div>` : `<p style="text-align:center">${shown ? 'Gospodarz zatwierdzi punkty.' : 'Zaraz następna litera…'}</p>`;
     return shown ? `${top}<div class="note">Coś nie pasuje? Dotknij 👎. Odpowiedź odpada, gdy nie uzna jej ponad połowa pozostałych.</div>${table}${go}` : `${top}${go}`;
+  }
+  // To samo słowo w dwóch językach („Polska” i „Polen”): zgłaszamy serwerowi, żeby policzył je jako powtórkę.
+  const told = new Set();
+  const plain = (t) => L.low(t).replace(/^(der|die|das|the|an?) /, '').replace(/[.!]$/, '');
+  function twins(x) {
+    const { s } = x; const mine = L.lang();
+    if (!s.inGame) return;
+    s.table.forEach((list, i) => {
+      const seen = new Map();
+      for (const g of list) for (const t of g.letter ? g.texts : []) {
+        const local = t.lang === mine ? t.text : L.machine(t.text, t.lang);
+        const k = local && plain(local); const old = k && seen.get(k);
+        if (!old) { if (k) seen.set(k, g); continue; }
+        const id = `${x.round}:${s.no}:${i}:${g.key}:${old.key}`;
+        if (old === g || told.has(id)) continue;
+        told.add(id); setTimeout(() => x.send({ t: 'p', a: 'same', i, k1: old.key, k2: g.key }));
+      }
+    });
   }
   // dosyła wpisane słowa; co chwilę i zawsze tuż przed końcem czasu
   function flush(s, send) {
@@ -258,7 +279,7 @@
     if (s.kind === 'panstwa' && draft.length) flush(s, send);
     const el = document.querySelector('.ptimer');
     if (!el) return;
-    if (el.dataset.clock === 'stop') { const n = secs(ms || 0); el.textContent = s.done.length ? `STOP! Zostało ${n} s` : `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')} · wypełnij wszystko i wciśnij STOP`; }
+    if (el.dataset.clock === 'stop') { const n = secs(ms || 0); el.textContent = L.text(s.done.length ? `STOP! Zostało ${n} s` : `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')} · wypełnij wszystko i wciśnij STOP`); }
     else if (ms !== null) el.textContent = String(secs(ms > 60000 ? ms - 60000 : ms));
     el.classList.toggle('hot', ms !== null && ms <= 10000);
   }
@@ -282,12 +303,12 @@
       if (a === 'cards') return go({ a: 'ans', cards: sel });
       if (a === 'pick') return go({ a: 'pick', i: pick });
       if (a === 'end' && b.classList.contains('corner') && Date.now() - endTap > 2500) { // palce na telefonie przy czole
-        endTap = Date.now(); b.textContent = 'Dotknij jeszcze raz';
-        setTimeout(() => { if (b.isConnected) b.textContent = 'Koniec'; }, 2500);
+        endTap = Date.now(); b.textContent = L.text('Dotknij jeszcze raz');
+        setTimeout(() => { if (b.isConnected) b.textContent = L.text('Koniec'); }, 2500);
         return;
       }
-      if (a === 'skip' && !window.confirm('Przejść dalej bez czekania na resztę?')) return;
-      if (a === 'swap' && !window.confirm('Wymienić wszystkie białe karty? Można to zrobić raz na grę.')) return;
+      if (a === 'skip' && !window.I18N.ask('Przejść dalej bez czekania na resztę?')) return;
+      if (a === 'swap' && !window.I18N.ask('Wymienić wszystkie białe karty? Można to zrobić raz na grę.')) return;
       go({ a });
     });
     all('[data-word]', (b) => go({ a: 'word', ok: b.dataset.word === '1', n: s.words.length }));

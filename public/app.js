@@ -7,6 +7,8 @@
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } },
     del(k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } },
   };
+  const L = window.I18N;
+  const confirm = L.ask;
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   const GAMES = {
@@ -64,7 +66,8 @@
   };
 
   let ws = null;
-  let state = null;     // ostatni stan pokoju z serwera
+  let state = null;     // ostatni stan pokoju z serwera, w moim języku
+  let raw = null;       // ten sam stan prosto z serwera
   let me = null;        // moje id
   let screen = 'hub';   // hub | join | rules  (poza pokojem)
   let pickedGame = 'pytania';
@@ -78,6 +81,20 @@
   let retry = 0;
 
   // ---------- połączenie ----------
+  // treści gier w moim języku; imiona i treści oznaczone, żeby słownik ich nie ruszał
+  function localize(room) {
+    const r = JSON.parse(JSON.stringify(room)); const c = (t) => (typeof t === 'string' ? L.mark(L.content(t, r.tr)) : t);
+    for (const p of [...r.players, ...(r.knocks || [])]) p.name = L.mark(p.name);
+    for (const o of [r.card, r.result, r.s]) {
+      if (!o) continue;
+      for (const k of ['label', 'text', 'hint', 'crewText', 'impText', 'riddle', 'solution', 'cat', 'word', 'title']) if (o[k]) o[k] = c(o[k]);
+      for (const k of ['items', 'scale', 'cats']) if (o[k]) o[k] = o[k].map(c);
+      if (o.words) o.words = o.words.map((w) => (typeof w === 'string' ? c(w) : { ...w, word: c(w.word) }));
+    }
+    return r;
+  }
+  L.onready = () => { if (raw && state) state = localize(raw); render(); };
+  L.onlang = (l) => { send({ t: 'lang', lang: l }); L.onready(); };
   function connect() {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     ws = new WebSocket(proto + '://' + location.host);
@@ -85,7 +102,7 @@
       retry = 0;
       $conn.classList.add('hidden');
       const tok = LS.get('pa_token'), code = LS.get('pa_code');
-      if (tok && code) send({ t: 'rejoin', token: tok, code });
+      if (tok && code) send({ t: 'rejoin', token: tok, code, lang: L.lang() });
     };
     ws.onmessage = (e) => {
       let m; try { m = JSON.parse(e.data); } catch (x) { return; }
@@ -94,7 +111,7 @@
         err = '';
         if (pendingGameOnCreate) { send({ t: 'settings', game: pendingGameOnCreate }); pendingGameOnCreate = null; }
       } else if (m.t === 'state') {
-        me = m.me; state = m.room;
+        me = m.me; raw = m.room; state = localize(raw);
         timerBase = state.s && typeof state.s.ageMs === 'number' ? Date.now() - state.s.ageMs : null;
         endsAt = state.s && typeof state.s.leftMs === 'number' ? Date.now() + state.s.leftMs : null;
         holdEnd = Date.now() + ((state.s && state.s.holdMs) || 0);
@@ -120,14 +137,14 @@
   }
   // błąd wpisujemy w gotowe miejsce, żeby nie zgubić tego, co ktoś wpisał
   function fault(msg) {
-    err = msg;
+    err = msg = L.text(msg);
     const el = $app.querySelector('.err');
     if (el) { el.textContent = msg; el.scrollIntoView({ block: 'nearest' }); } else render();
   }
   function toast(msg) {
     const old = document.querySelector('.toast'); if (old) old.remove();
     const el = document.createElement('div');
-    el.className = 'toast'; el.textContent = msg; el.setAttribute('role', 'alert');
+    el.className = 'toast'; el.textContent = L.text(msg); el.setAttribute('role', 'alert');
     document.body.appendChild(el); setTimeout(() => el.remove(), 3500);
   }
   function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
@@ -155,7 +172,7 @@
       <button class="btn" id="havecode">Mam kod, dołączam</button>
       <div class="lbl">Ile was jest?</div>
       <div class="chips">${[0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((n) => `<button data-many="${n}" class="${howMany === n ? 'sel' : ''}">${n === 0 ? 'Wszystkie' : n === 11 ? '11+' : n}</button>`).join('')}</div>
-      ${sec('Imprezowe', PARTY)}${sec('Karciane', CARDS)}`;
+      ${sec('Imprezowe', PARTY)}${sec('Karciane', CARDS)}${L.bar()}`;
   }
 
   function join() {
@@ -191,7 +208,7 @@
       <button class="back" id="rulesback">← Wróć</button>
       <h1>${esc(name)}</h1>
       <p class="sub">Zasady krok po kroku</p>
-      ${window.RULES[key]}
+      <div id="rulesbody"></div>
       <button class="btn ghost" id="rulesback2">Rozumiem, wracam</button>`;
   }
   const rulesBtn = (g) => `<button class="btn ghost" data-rules="${g}">Jak grać? Pełne zasady</button>`;
@@ -491,7 +508,7 @@
     if (ROUNDS.includes(s.kind)) return header() + window.PartyUI.html(cardsCtx()) + showFooter(null);
     return '';
   }
-  const cardsCtx = () => ({ holding: () => Math.max(0, Math.ceil((holdEnd - Date.now()) / 1000)), s: state.s, me, round: state.code + state.round, isHost: isHost(), esc, nameOf, send, rerender: render, goFullscreen, leaveFullscreen, emoji: (id) => UI.AV[(state.players.find((p) => p.id === id) || {}).av || 0], ava: (id) => UI.avatar(state.players.find((p) => p.id === id)), live: state.players.filter((p) => p.connected).map((p) => p.id), left: () => (endsAt === null ? null : endsAt - Date.now()) });
+  const cardsCtx = () => ({ tr: state.tr, langOf: (id) => (state.players.find((p) => p.id === id) || {}).lang, holding: () => Math.max(0, Math.ceil((holdEnd - Date.now()) / 1000)), s: state.s, me, round: state.code + state.round, isHost: isHost(), esc, nameOf, send, rerender: render, goFullscreen, leaveFullscreen, emoji: (id) => UI.AV[(state.players.find((p) => p.id === id) || {}).av || 0], ava: (id) => UI.avatar(state.players.find((p) => p.id === id)), live: state.players.filter((p) => p.connected).map((p) => p.id), left: () => (endsAt === null ? null : endsAt - Date.now()) });
   function rankingView(s) {
     const mine = s.rankerId === me;
     const ordered = s.order ? s.order.map((i) => s.items[i]) : null;
@@ -574,7 +591,7 @@
     const can = s.can;
     if (!can || s.open[gsel]) gsel = -1;
     if (!s.giveClue) clueWord = '';
-    const clueTxt = s.clue ? `${esc(s.clue.word)}, ${s.clue.n}` : '';
+    const clueTxt = s.clue ? `${L.user(s.clue.word, s.clue.lang)}, ${s.clue.n}` : '';
     const roster = (t) => Object.keys(s.teams).filter((id) => s.teams[id] === t).map((id) => esc(nameOf(id)) + (s.caps[t] === id ? ' ⭐' : '')).join(', ') || 'nikt';
     const board = s.words.map((w, i) => {
       const cls = s.colors[i] ? 'open c-' + s.colors[i] : (s.key ? 'key k-' + s.key[i] : '');
@@ -598,7 +615,7 @@
         : s.clue ? `<div class="card" style="text-align:center"><div class="lbl">Podpowiedź</div><div class="big" style="font-size:28px;font-weight:800">${clueTxt}</div><p>Możecie odkryć jeszcze: <b>${s.clue.left}</b></p></div>`
           : `<div class="note">Czekamy na podpowiedź kapitana: <b>${esc(nameOf(s.caps[s.turn]))}</b></div>`) : ''}
       <div class="agrid">${board}</div>
-      ${s.clues.length ? `<div class="card"><b>Podpowiedzi</b>${s.clues.slice().reverse().map((c) => `<div class="t-${c.t}">${esc(c.word)}, ${c.n}</div>`).join('')}</div>` : ''}
+      ${s.clues.length ? `<div class="card"><b>Podpowiedzi</b>${s.clues.slice().reverse().map((c) => `<div class="t-${c.t}">${L.user(c.word, c.lang)}, ${c.n}</div>`).join('')}</div>` : ''}
       ${s.cap && !s.winner ? '<p style="text-align:center">Jesteś kapitanem ⭐. Ramki pokazują kolory, ⬛ to zamachowiec. Nie pokazuj ekranu.</p>' : ''}
       ${can ? `<button class="btn red" id="gopen" ${gsel >= 0 ? '' : 'disabled'}>${gsel >= 0 ? 'Odkryj: ' + esc(s.words[gsel]) : 'Wybierz słowo'}</button><button class="btn ghost" id="gend">Kończymy zgadywanie</button>` : ''}
       ${showFooter(null)}`;
@@ -659,7 +676,9 @@
     document.body.style.setProperty('--c', shown ? TINT[shown] || '#5fd6a0' : '#a78bff');
     const czolko = state && state.phase === 'show' && state.s && state.s.kind === 'czolko' && state.s.stage !== 'reveal';
     if (!full && !czolko) leaveFullscreen();
-    $app.innerHTML = html;
+    if (state && !rulesFor && !full && !czolko) html += L.bar();
+    $app.innerHTML = L.html(html);
+    if (rulesFor) document.getElementById('rulesbody').innerHTML = L.rules(rulesFor);
     const viewKey = rulesFor || (state ? state.phase + state.round : screen);
     if (viewKey !== wasView) { // łagodne przejście tylko przy zmianie ekranu
       wasView = viewKey;
@@ -682,6 +701,8 @@
       rulesScroll = window.scrollY; rulesFor = b.dataset.rules; render(); window.scrollTo(0, 0);
     }));
     for (const id of ['rulesback', 'rulesback2']) on(id, () => { rulesFor = null; render(); window.scrollTo(0, rulesScroll); });
+    const lg = document.getElementById('lang');
+    if (lg) lg.addEventListener('change', () => L.set(lg.value));
     on('havecode', () => { joinOnly = true; screen = 'join'; err = ''; render(); window.scrollTo(0, 0); });
     $app.querySelectorAll('[data-many]').forEach((b) => b.addEventListener('click', () => {
       const x = b.parentNode.scrollLeft; howMany = Number(b.dataset.many); render();
@@ -695,18 +716,18 @@
       document.getElementById('avbtn').innerHTML = UI.avatar(UI.mine, 'xl');
     }));
     on('sound', () => { UI.toggleSound(); render(); });
-    on('share', () => { navigator.share({ title: 'Gierki imprezowe', text: 'Dołącz do pokoju ' + state.code, url: location.origin + '/?kod=' + state.code }).catch(() => {}); });
+    on('share', () => { navigator.share({ title: L.text('Gierki imprezowe'), text: L.text('Dołącz do pokoju') + ' ' + state.code, url: location.origin + '/?kod=' + state.code }).catch(() => {}); });
     const nameVal = () => {
       const v = document.getElementById('name').value.trim();
       if (v) LS.set('pa_name', v);
       return v;
     };
-    on('create', () => { const n = nameVal(); if (!n) return fault('Wpisz imię.'); pendingGameOnCreate = pickedGame; send({ t: 'create', name: n, av: UI.mine.av, col: UI.mine.col }); });
+    on('create', () => { const n = nameVal(); if (!n) return fault('Wpisz imię.'); pendingGameOnCreate = pickedGame; send({ t: 'create', name: n, av: UI.mine.av, col: UI.mine.col, lang: L.lang() }); });
     on('join', () => {
       const n = nameVal(); const c = document.getElementById('code').value.trim().toUpperCase();
       if (!n) return fault('Wpisz imię.');
       if (c.length !== 4) return fault('Kod ma 4 litery.');
-      LS.set('pa_lastcode', c); send({ t: 'join', name: n, code: c, av: UI.mine.av, col: UI.mine.col });
+      LS.set('pa_lastcode', c); send({ t: 'join', name: n, code: c, av: UI.mine.av, col: UI.mine.col, lang: L.lang() });
     });
     const enter = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fn(); } }); };
     const press = (id) => document.getElementById(id).click();
@@ -735,7 +756,7 @@
     on('copy', () => {
       const link = location.origin + '/?kod=' + state.code;
       if (navigator.clipboard) navigator.clipboard.writeText(link).catch(() => {});
-      const b = document.getElementById('copy'); if (b) b.textContent = 'Skopiowano ✔';
+      const b = document.getElementById('copy'); if (b) b.textContent = L.text('Skopiowano ✔');
     });
     on('start', () => send({ t: 'start' }));
     on('next', () => send({ t: 'next' }));
@@ -795,7 +816,7 @@
     const el = document.getElementById('timer');
     if (el && timerBase !== null) {
       const left = Math.max(0, 60 - Math.floor((Date.now() - timerBase) / 1000));
-      el.textContent = left > 0 ? String(left) : '⏰ Czas!';
+      el.textContent = left > 0 ? String(left) : L.text('⏰ Czas!');
       if (!left && !kalOver) UI.buzzer();
       kalOver = !left;
     } else kalOver = true;

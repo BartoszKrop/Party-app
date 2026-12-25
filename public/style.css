@@ -359,3 +359,9 @@ body{--c:#a78bff}
 @keyframes hitok{from{background:#38d996}}
 @keyframes hitno{from{background:#8d86ad}}
 @media (orientation:landscape) and (max-height:500px){.uprow button{min-height:64px}}
+
+/* język */
+.langbar { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 26px 0 8px; color: var(--mut); font-size: 14px; }
+.langbar select { font: inherit; font-size: 16px; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 10px; padding: 8px 10px; max-width: 62vw; }
+.langbar option { color: #14121f; background: #fff; }
+.orig { font-size: .72em; font-weight: 400; opacity: .7; }

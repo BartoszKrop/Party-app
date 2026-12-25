@@ -244,7 +244,7 @@
       const a = b.dataset.k;
       if (a === 'play') return play();
       if (a === 'check') return send({ t: 'k', a, n: s.moves });
-      if (a === 'skip' && !window.confirm(s.kind === 'kent' ? 'Wymienić karty na stole?' : 'Pominąć turę tego gracza?')) return;
+      if (a === 'skip' && !window.I18N.ask(s.kind === 'kent' ? 'Wymienić karty na stole?' : 'Pominąć turę tego gracza?')) return;
       send({ t: 'k', a });
     });
   }
