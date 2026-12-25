@@ -4,6 +4,8 @@ process.env.OSZUST_MS = '0';
 // Test end-to-end: 5 graczy, runda pytan, glosowanie, wynik, runda slow, rejoin.
 const assert = require('assert');
 const WebSocket = require('ws');
+const DEEZER = require('http').createServer(fakeDeezer).listen(0);
+process.env.DEEZER_URL = 'http://localhost:' + DEEZER.address().port;
 const { server } = require('./server');
 
 function client(port) {
@@ -325,7 +327,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // --- samotny gracz: kazda gra da sie wystartowac ---
   const solo = client(port); await solo.open;
   solo.send({ t: 'create', name: 'Solo' }); await wait(80);
-  for (const g of ['pytania', 'slowa', 'wilkolak', 'czarne', 'kalambury', 'ranking', 'stol', 'agenci', 'makao', 'pan', 'oszust', 'piotrus', 'kent', 'duren', 'fala', 'milion', 'zdanie', 'czolko', 'panstwa']) {
+  for (const g of ['pytania', 'slowa', 'wilkolak', 'czarne', 'kalambury', 'ranking', 'stol', 'agenci', 'makao', 'pan', 'oszust', 'piotrus', 'kent', 'duren', 'fala', 'milion', 'zdanie', 'czolko', 'panstwa', 'nuta']) {
     solo.send({ t: 'lobby' }); await wait(40);
     solo.send({ t: 'settings', game: g }); await wait(40);
     solo.send({ t: 'start' }); await wait(80);
@@ -368,6 +370,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await badRequests(port);
   await remoteAndFixes(port);
   await languages(port);
+  await songs(port);
   timedRules();
   oszustRules();
   makaoKings();
@@ -813,4 +816,86 @@ async function languages(port) {
   act('c', { a: 'bad', i: 0, key: 'polska' }); const o2 = {}; party.view(s, 'a', o2); assert.strictEqual(o2.table[0].find((x) => x.key === 'polska').pts, 5);
   for (let k = 0; k < 30; k++) { const r = party.start('panstwa', ids, {}, { plOnly: false }); assert.notStrictEqual(r.letter, 'Ł'); }
   console.log('  jezyki OK');
+}
+
+// ---------- Co to leci? ----------
+// udawany Deezer: oddaje najpierw cover i koncert, potem wlasciwe nagranie
+let deezerDown = false;
+function fakeDeezer(req, res) {
+  if (deezerDown) { res.writeHead(500); return res.end(); }
+  const [, artist, title] = /^artist:"(.*)" track:"(.*)"$/.exec(new URL(req.url, 'http://x').searchParams.get('q'));
+  const t = (name, tt, n) => ({ title: tt, title_short: tt, link: 'https://www.deezer.com/track/' + n, preview: `https://cdn.test/${n}.mp3`, artist: { name }, album: { title: 'A', cover_medium: 'https://cdn.test/c.jpg' } });
+  res.end(JSON.stringify({ data: [t('Karaoke Band', title, 1), t(artist, title + ' (Live)', 2), { ...t(artist, title, 3), preview: '' }, t(artist, title + ' (Remastered 2011)', 4)] }));
+}
+async function songs(port) {
+  const nuta = require('./nuta');
+  // dane
+  for (const [k, list] of Object.entries(nuta.SONGS)) {
+    assert.strictEqual(new Set(list.map((x) => x[0] + x[1])).size, list.length, 'powtorki: ' + k);
+    for (const [a, t, y, g] of list) assert(nuta.STYLES.includes(g) && a && t && Number.isInteger(y) && y > 1950 && y <= new Date().getFullYear(), a + t);
+  }
+  // wpisywane nazwy
+  const is = (type, said, artist, title) => nuta.sameText(type, said, { artist, title });
+  assert(is('wykonawca', 'acdc', 'AC/DC', '') && is('wykonawca', 'ac dc', 'AC/DC', '') && is('wykonawca', 'cranberries', 'The Cranberries', '') && is('wykonawca', 'guns and roses', "Guns N' Roses", ''));
+  assert(is('wykonawca', 'podsiadlo', 'Dawid Podsiadło', '') && is('wykonawca', 'Micheal Jackson', 'Michael Jackson', '') && !is('wykonawca', 'Janet', 'Michael Jackson', '') && !is('wykonawca', 'U3', 'U2', '') && !is('wykonawca', '!!', 'U2', ''));
+  assert(is('tytul', 'satisfaction', '', "Satisfaction (I Can't)") && is('tytul', 'mniej niz zero', '', 'Mniej niż zero') && !is('tytul', 'zero', '', 'Mniej niż zero') && !is('tytul', '', '', 'Halo'));
+  // punkty
+  const pts = (q, v, year, thanYear) => nuta.score({ q, song: { year, artist: 'Queen', title: 'X' }, thanYear }, v);
+  assert.deepStrictEqual([1984, 1985, 1986].map((v) => pts({ type: 'rok' }, v, 1984)), [4, 2, 0]);
+  assert.deepStrictEqual([1984, 1981, 1980].map((v) => pts({ type: 'zakres', range: 3 }, v, 1984)), [3, 2, 0]);
+  assert.deepStrictEqual([pts({ type: 'dekada' }, 1980, 1989), pts({ type: 'dekada' }, 1990, 1989)], [2, 0]);
+  assert.deepStrictEqual([pts({ type: 'przed', year: 1984 }, 1, 1984), pts({ type: 'przed', year: 1985 }, 0, 1984), pts({ type: 'przed', year: 1985 }, 1, 1984)], [1, 1, 0]);
+  assert.deepStrictEqual([pts({ type: 'starsza' }, 0, 1984, 1990), pts({ type: 'starsza' }, 0, 1984, 1980)], [1, 0]);
+
+  // cala partia przez serwer
+  const c = [client(port), client(port), client(port)]; await Promise.all(c.map((x) => x.open));
+  c[0].send({ t: 'create', name: 'A' }); await wait(50);
+  for (const [i, n] of [[1, 'B'], [2, 'C']]) { c[i].send({ t: 'join', code: c[0].code, name: n }); await wait(30); }
+  c[0].send({ t: 'settings', game: 'nuta', nutaMode: 'mix', nutaPool: 'pl' }); c[0].send({ t: 'start' }); await wait(120);
+  const S = (i) => c[i].state.s; const p = async (i, o) => { c[i].send({ t: 'p', ...o }); await wait(30); };
+  const seen = new Set();
+  for (let r = 1; r <= 10; r++) {
+    assert.strictEqual(S(0).stage, 'answer'); assert.strictEqual(S(0).no, r);
+    assert(S(0).audio.url.endsWith('/4.mp3') && S(0).audio.to - S(0).audio.from === 10 && S(0).audio.to <= 29, 'dobre nagranie, 10 sekund');
+    assert(!S(1).audio && !S(1).song && !S(0).song && !S(0).all, 'nic nie wycieka');
+    const { type } = S(0).q; seen.add(type);
+    const v = type === 'wykonawca' || type === 'tytul' ? 'xyz' : type === 'dekada' ? 1980 : type === 'przed' || type === 'starsza' ? 0 : 1990;
+    await p(1, { a: 'ans', v }); assert.strictEqual(S(0).done.length, 0, 'najpierw piosenka');
+    await p(1, { a: 'played' }); assert(!S(0).played, 'puszcza gospodarz');
+    if (r === 1) { const n = S(0).audio; await p(0, { a: 'reroll' }); await wait(60); assert(S(0).audio && S(0).no === 1 && S(0).q.type && n); }
+    await p(0, { a: 'played' });
+    const w = S(0).q.type === type ? v : { wykonawca: 'xyz', tytul: 'xyz', dekada: 1980, przed: 0, starsza: 0 }[S(0).q.type] ?? 1990;
+    await p(1, { a: 'ans', v: { x: 1 } }); assert.strictEqual(S(0).done.length, 0, 'zla odpowiedz odrzucona');
+    await p(0, { a: 'ans', v: w }); await p(1, { a: 'ans', v: w }); assert(!S(2).all && S(2).done.length === 2);
+    if (r === 2) { c[2].ws.close(); await wait(60); } else if (r === 1) await p(2, { a: 'ans', v: w });
+    assert.strictEqual(S(0).stage, 'reveal', 'wszyscy odpowiedzieli'); assert(S(1).song.year && S(1).all[c[0].me] === w);
+    if (typeof w === 'string') {
+      const was = S(0).pts[c[1].me];
+      await p(1, { a: 'fix', id: c[1].me }); assert.strictEqual(S(0).pts[c[1].me], was, 'poprawia gospodarz');
+      await p(0, { a: 'fix', id: c[1].me }); assert.strictEqual(S(0).pts[c[1].me], was + 2);
+      await p(0, { a: 'fix', id: c[1].me }); assert.strictEqual(S(0).pts[c[1].me], was);
+    }
+    await p(1, { a: 'next' }); assert.strictEqual(S(0).stage, 'reveal');
+    await p(0, { a: 'next' }); await wait(40);
+  }
+  assert(S(0).over, 'koniec po 10 piosenkach'); assert(seen.size >= 6, 'rozne pytania');
+  // kategorie: kazdy rok trafia do jednej epoki, za maly zestaw nie rusza
+  const n = (o) => nuta.songsFor(o).length;
+  for (const nutaPool of ['mix', 'pl', 'swiat']) {
+    assert.strictEqual(n({ nutaPool }), ['stare', 'srednie', 'nowe'].reduce((k, nutaEra) => k + n({ nutaPool, nutaEra }), 0));
+    for (const nutaEra of ['mix', 'stare', 'srednie', 'nowe']) assert(n({ nutaPool, nutaEra }) >= 10, nutaPool + nutaEra);
+    for (const nutaStyle of ['rock', 'taniec', 'pop']) assert(n({ nutaPool, nutaStyle }) >= 10, nutaPool + nutaStyle);
+  }
+  c[0].send({ t: 'lobby' }); c[0].send({ t: 'settings', nutaPool: 'pl', nutaEra: 'stare', nutaStyle: 'taniec' }); c[0].send({ t: 'start' }); await wait(80);
+  assert(c[0].state.phase === 'lobby' && c[0].state.songs < 10 && c[0].errors.length, 'za maly zestaw');
+  c[0].send({ t: 'settings', nutaEra: 'nowe', nutaStyle: 'mix' }); c[0].send({ t: 'start' }); await wait(120);
+  await p(0, { a: 'played' }); await p(0, { a: 'skip' }); assert(S(0).song.year >= 2010);
+  // zdalnie: kazdy ma dzwiek; Deezer nie dziala: komunikat, ponowienie, koniec
+  deezerDown = true; const err = console.error; console.error = () => {};
+  c[0].send({ t: 'lobby' }); c[0].send({ t: 'settings', remote: true }); c[0].send({ t: 'start' }); await wait(120);
+  assert.strictEqual(S(0).stage, 'fail'); deezerDown = false; console.error = err;
+  await p(1, { a: 'retry' }); assert.strictEqual(S(0).stage, 'fail'); await p(0, { a: 'retry' }); await wait(60);
+  assert(S(0).stage === 'answer' && S(1).audio); await p(1, { a: 'played' }); assert(S(0).played);
+  for (const x of c) x.ws.close();
+  console.log('  Co to leci? OK');
 }

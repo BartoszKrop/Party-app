@@ -17,6 +17,7 @@
     const { s, me, esc, nameOf, ava } = x;
     const k = x.round + ':' + s.no + ':' + s.stage + ':' + (s.text || (s.scale ? s.scale.join() : s.letter || ''));
     if (k !== key) { key = k; since = Date.now(); sel = []; pick = -1; if (s.stage === 'answer') { dial = 50; if (s.kind === 'panstwa') { draft = s.cats.map((_, i) => s.mine[i] || ''); sent = {}; } } }
+    if (s.kind === 'nuta') return ending(x) + window.NutaUI.html(x) + points(x);
     if (s.kind === 'panstwa') return panstwa(x) + ending(x) + points(x);
     const hero = s.heroId === me;
     const role = { fala: 'Podpowiada', milion: 'Wybiera', zdanie: 'Sędzia', czolko: 'Zgaduje' }[s.kind];
@@ -268,6 +269,7 @@
   let lastSec = -1;
   function tick(state, ms, send) {
     const s = state.phase === 'show' && state.s;
+    window.NutaUI.tick(s);
     if (!s) return;
     if (s.kind === 'czolko') {
       sense();
@@ -286,6 +288,7 @@
 
   function bind(root, x) {
     const { s, send, rerender } = x;
+    if (s.kind === 'nuta') window.NutaUI.bind(root, x);
     const all = (q, fn) => root.querySelectorAll(q).forEach((b) => b.addEventListener('click', () => fn(b)));
     const go = (o) => send(Object.assign({ t: 'p' }, o));
     all('[data-v]', (b) => go({ a: 'ans', v: Number(b.dataset.v) }));
@@ -349,6 +352,7 @@
   // Podczas pisania nie przebudowujemy ekranu, bo telefon schowałby klawiaturę.
   function busy(state) {
     if (dragging && document.getElementById('dial')) return true;
+    if (window.NutaUI.busy(state)) return true;
     const a = document.activeElement; const s = state && state.phase === 'show' && state.s;
     return !!(a && a.dataset && a.dataset.pm !== undefined && s && s.kind === 'panstwa' && s.stage === 'answer' && a.dataset.no === s.no + s.letter);
   }

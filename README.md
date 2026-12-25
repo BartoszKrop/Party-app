@@ -19,6 +19,8 @@ Rundowe (logika w `party.js`, widok w `public/partyui.js`):
 - **Państwa-miasta** – litera, sześć kategorii (`data/panstwa.json`), STOP i wspólne sprawdzanie.
 - **Dokończ zdanie** – czerwone zdania z luką `____`, białe odpowiedzi w mianowniku (`data/zdania.json`: `{ "zdania": [], "odpowiedzi": [] }`).
 
+- **Co to leci?** – 10 sekund losowego fragmentu piosenki i pytanie o rok (dokładny albo z zakresem), dekadę, „przed czy po”, wykonawcę lub tytuł. Logika w `nuta.js`, widok w `public/nutaui.js`.
+
 Karciane (logika w `cards.js`, widok w `public/cardsui.js`, każdy widzi tylko swoje karty):
 - **Makao** (do 8), **Pan** (2–4), **Kent** (4–10, w parach), **Oszust** (do 8), **Dureń** (2–6), **Piotruś** (do 8).
 
@@ -45,6 +47,11 @@ Darmowy plan usypia po bezczynności, pierwsze wejście może trwać ok. pół m
 - `data/kalambury.json`: `{ "cat", "w": [hasła] }`
 - `data/rankings.json`: `{ "title", "items": [5 rzeczy] }`
 - `data/words.json`: `{ "cat", "crew", "imp", "hints": [3 skojarzenia] }`
+
+- `data/piosenki.json`: `{ "swiat": [], "pl": [] }`, każda piosenka to `[wykonawca, tytuł, rok pierwszego wydania, "rock" | "taniec" | "pop"]`. Rok jest wpisany ręcznie, bo serwisy często podają datę remastera albo składanki.
+
+## Muzyka
+Serwer przed każdą piosenką „Co to leci?” pyta publiczne API Deezera o 30-sekundową zapowiedź (bez klucza), a telefon odtwarza z niej losowe 10 sekund. Piosenek bez zapowiedzi gra nie używa. Regulamin Deezera pozwala na to tylko prywatnie i niekomercyjnie.
 
 ## Języki
 Polski, angielski, niemiecki. Domyślnie język telefonu (inny niż te trzy: angielski), wybór na dole ekranu. Każdy gracz w pokoju ma swój.

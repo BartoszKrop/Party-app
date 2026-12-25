@@ -45,9 +45,10 @@
     czolko: { name: 'Czółko', desc: 'Masz hasło na czole i 60 sekund. Reszta tłumaczy, ty zgadujesz, ile zdążysz.', short: 'Czółko' },
     panstwa: { name: 'Państwa-miasta', desc: 'Jedna litera, sześć kategorii. Kto pierwszy wypełni wszystko, woła STOP. Punkty liczą się same.', short: 'Państwa' },
   });
-  const ROUNDS = ['fala', 'milion', 'zdanie', 'czolko', 'panstwa'];
+  GAMES.nuta = { name: 'Co to leci?', desc: 'Leci 10 sekund znanej piosenki. Każdy u siebie wpisuje rok, wykonawcę albo tytuł.', short: 'Co to leci?' };
+  const ROUNDS = ['fala', 'milion', 'zdanie', 'czolko', 'panstwa', 'nuta'];
   const META = {
-    fala: [2, 16, 15], milion: [3, 16, 15], zdanie: [3, 10, 25], czolko: [2, 16, 10], panstwa: [2, 10, 15],
+    fala: [2, 16, 15], milion: [3, 16, 15], zdanie: [3, 10, 25], czolko: [2, 16, 10], panstwa: [2, 10, 15], nuta: [2, 16, 10],
     pytania: [4, 16, 10], slowa: [4, 16, 10], wilkolak: [6, 16, 20], czarne: [2, 16, 10], kalambury: [3, 16, 15], ranking: [3, 16, 10],
     stol: [5, 10, 30], agenci: [4, 16, 20], kontakt: [3, 10, 15],
     makao: [2, 8, 10], pan: [2, 4, 10], kent: [4, 10, 15], oszust: [3, 8, 15], duren: [2, 6, 15], piotrus: [2, 8, 5],
@@ -150,15 +151,16 @@
   function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 
   // ---------- widoki poza pokojem ----------
-  const PARTY = ['fala', 'zdanie', 'milion', 'czolko', 'panstwa', 'pytania', 'slowa', 'wilkolak', 'czarne', 'kalambury', 'ranking', 'stol', 'agenci', 'kontakt'];
+  const PARTY = ['nuta', 'fala', 'zdanie', 'milion', 'czolko', 'panstwa', 'pytania', 'slowa', 'wilkolak', 'czarne', 'kalambury', 'ranking', 'stol', 'agenci', 'kontakt'];
   const TAGLINE = {
+    nuta: '10 sekund piosenki i zgadujesz',
     fala: 'Traf w punkt na skali', milion: 'Bierzesz czy nie bierzesz?', zdanie: 'Najgłupsza odpowiedź wygrywa',
     czolko: 'Ile haseł w minutę?', panstwa: 'Jedna litera i STOP!', pytania: 'Kto odpowiada na inne pytanie?', slowa: 'Kto ma inne słowo?', wilkolak: 'Nocą giną, w dzień oskarżają', czarne: 'Zagadki na „tak” i „nie”',
     kalambury: 'Pokaż hasło bez słów', ranking: 'Zgadnij, jak to ułożył', stol: 'Misje, zdrajcy i Merlin', agenci: 'Dwie drużyny, jedno skojarzenie', kontakt: 'Same zasady, bez telefonu',
     makao: 'Klasyk z walką i żądaniami', pan: 'Zrzuć karty, nie zostań Panem', kent: 'Pary i tajne znaki', oszust: 'Kłam albo sprawdzaj', duren: 'Atak, obrona i atut', piotrus: 'Nie zostań z Piotrusiem',
   };
   // każda gra ma swój kolor: kafelek, nagłówek, zakryta karta
-  const TINT = { fala: '#3ed6c4', zdanie: '#ff7a70', milion: '#ffd166', czolko: '#ffa24d', panstwa: '#7cb3ff', pytania: '#a78bff', slowa: '#f79be0', wilkolak: '#a9b4e8',
+  const TINT = { nuta: '#c3e65a', fala: '#3ed6c4', zdanie: '#ff7a70', milion: '#ffd166', czolko: '#ffa24d', panstwa: '#7cb3ff', pytania: '#a78bff', slowa: '#f79be0', wilkolak: '#a9b4e8',
     czarne: '#ff7a70', kalambury: '#6fdc8c', ranking: '#ffd166', stol: '#ffa24d', agenci: '#7cb3ff', kontakt: '#3ed6c4' };
   const tint = (g) => `--c:${TINT[g] || '#5fd6a0'}`;
   let howMany = 0; // filtr „ile was jest”, 0 = bez filtra
@@ -258,6 +260,7 @@
   }
   // gra na odległość: co wtedy działa inaczej
   const REMOTE = {
+    nuta: 'Każdy puszcza piosenkę u siebie, więc wyciszcie mikrofony.',
     czolko: 'Hasło widzą tylko inni, na swoich telefonach.',
     agenci: 'Kapitan wpisuje podpowiedź i liczbę, a apka pilnuje, ile słów można odkryć.',
     stol: 'Na skład misji głosujecie w apce, a nie kciukami.',
@@ -287,7 +290,7 @@
         <div class="pickg ${list === CARDS ? 'c-card' : 'c-party'}">
           ${list.map((g) => `<button data-game="${g}" style="${tint(g)}" class="${s.game === g ? 'sel' : ''}">${UI.icon(g)}${esc(GAMES[g].short)}</button>`).join('')}
         </div>`).join('')}
-        ${SHOW.includes(s.game) ? `<p>${esc(GAMES[s.game].desc)}</p>${s.game === 'stol' ? `<div class="lbl">Parsifal i Morgana</div><div class="seg"><button data-perc="1" class="${s.percival ? 'sel' : ''}">Tak</button><button data-perc="0" class="${!s.percival ? 'sel' : ''}">Nie</button></div>` : ''}${s.game === 'milion' ? `<div class="lbl">Karty</div><div class="seg">${[['mix', 'Mieszane'], ['milion', 'Milion'], ['dycha', '10/10']].map(([v, n]) => `<button data-mode="${v}" class="${s.milionMode === v ? 'sel' : ''}">${n}</button>`).join('')}</div>` : ''}${s.game === 'czolko' && !s.remote ? `<div class="lbl">Gdzie widać hasło?</div><div class="seg">${[['czolo', 'Na telefonie przy czole'], ['reszta', 'Tylko u reszty']].map(([v, n]) => `<button data-cmode="${v}" class="${s.czolkoMode === v ? 'sel' : ''}">${n}</button>`).join('')}</div>` : ''}${s.game === 'panstwa' ? `<div class="lbl">Kategorie</div><div class="seg">${[['klasyk', 'Klasyczne'], ['impreza', 'Imprezowe']].map(([v, n]) => `<button data-pmode="${v}" class="${s.panstwaMode === v ? 'sel' : ''}">${n}</button>`).join('')}</div>` : ''}` : `        <div class="lbl">Liczba ${s.game === 'wilkolak' ? 'wilkołaków' : 'impostorów'}: ${esc(impLabel)}</div>
+        ${SHOW.includes(s.game) ? `<p>${esc(GAMES[s.game].desc)}</p>${s.game === 'stol' ? `<div class="lbl">Parsifal i Morgana</div><div class="seg"><button data-perc="1" class="${s.percival ? 'sel' : ''}">Tak</button><button data-perc="0" class="${!s.percival ? 'sel' : ''}">Nie</button></div>` : ''}${s.game === 'milion' ? `<div class="lbl">Karty</div><div class="seg">${[['mix', 'Mieszane'], ['milion', 'Milion'], ['dycha', '10/10']].map(([v, n]) => `<button data-mode="${v}" class="${s.milionMode === v ? 'sel' : ''}">${n}</button>`).join('')}</div>` : ''}${s.game === 'czolko' && !s.remote ? `<div class="lbl">Gdzie widać hasło?</div><div class="seg">${[['czolo', 'Na telefonie przy czole'], ['reszta', 'Tylko u reszty']].map(([v, n]) => `<button data-cmode="${v}" class="${s.czolkoMode === v ? 'sel' : ''}">${n}</button>`).join('')}</div>` : ''}${s.game === 'nuta' ? `<div class="lbl">Pytania</div><div class="seg">${[['mix', 'Mieszane'], ['lata', 'O rok'], ['kto', 'Kto i co']].map(([v, n]) => `<button data-nmode="${v}" class="${s.nutaMode === v ? 'sel' : ''}">${n}</button>`).join('')}</div><div class="lbl">Piosenki</div><div class="seg">${[['mix', 'Wszystkie'], ['swiat', 'Zagraniczne'], ['pl', 'Polskie']].map(([v, n]) => `<button data-npool="${v}" class="${s.nutaPool === v ? 'sel' : ''}">${n}</button>`).join('')}</div><div class="lbl">Lata</div><div class="seg">${[['mix', 'Wszystkie'], ['stare', 'Do 1989'], ['srednie', '1990–2009'], ['nowe', 'Od 2010']].map(([v, n]) => `<button data-nera="${v}" class="${s.nutaEra === v ? 'sel' : ''}">${n}</button>`).join('')}</div><div class="lbl">Styl</div><div class="seg">${[['mix', 'Każdy'], ['rock', 'Rock'], ['taniec', 'Do tańca'], ['pop', 'Pop']].map(([v, n]) => `<button data-nstyle="${v}" class="${s.nutaStyle === v ? 'sel' : ''}">${n}</button>`).join('')}</div><p${state.songs < 10 ? ' class="warnp"' : ''}>${state.songs < 10 ? `W tym zestawie jest za mało piosenek: ${state.songs}. Zmień lata albo styl.` : `Piosenek w tym zestawie: ${state.songs}`}</p>` : ''}${s.game === 'panstwa' ? `<div class="lbl">Kategorie</div><div class="seg">${[['klasyk', 'Klasyczne'], ['impreza', 'Imprezowe']].map(([v, n]) => `<button data-pmode="${v}" class="${s.panstwaMode === v ? 'sel' : ''}">${n}</button>`).join('')}</div>` : ''}` : `        <div class="lbl">Liczba ${s.game === 'wilkolak' ? 'wilkołaków' : 'impostorów'}: ${esc(impLabel)}</div>
         <div class="seg">
           ${['auto', 1, 2, 3].map((v) => `<button data-imp="${v}" class="${s.impostors === v ? 'sel' : ''}">${v === 'auto' ? 'Auto' : v}</button>`).join('')}
         </div>
@@ -739,6 +742,10 @@
     each('perc', (v) => send({ t: 'settings', percival: v === '1' }));
     each('cmode', (v) => send({ t: 'settings', czolkoMode: v }));
     each('pmode', (v) => send({ t: 'settings', panstwaMode: v }));
+    each('nmode', (v) => send({ t: 'settings', nutaMode: v }));
+    each('nera', (v) => send({ t: 'settings', nutaEra: v }));
+    each('nstyle', (v) => send({ t: 'settings', nutaStyle: v }));
+    each('npool', (v) => send({ t: 'settings', nutaPool: v }));
     each('mode', (v) => send({ t: 'settings', milionMode: v }));
     each('apick', (id) => send({ t: 'apick', id }));
     each('akill', (id) => { if (confirm('Na pewno? To rozstrzyga grę.')) send({ t: 'akill', id }); });

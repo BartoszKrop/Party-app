@@ -3,6 +3,7 @@
 // Wspólny schemat: co rundę inna osoba jest „bohaterem” (hero), reszta odpowiada w tajemnicy.
 
 const crypto = require('crypto');
+const nuta = require('./nuta');
 const SCALES = require('./data/fala.json');
 const DEALS = require('./data/milion.json');
 const TEXT = require('./data/zdania.json');
@@ -10,7 +11,7 @@ const CATS = require('./data/panstwa.json');
 // Czółko korzysta z haseł do kalamburów (bez powtórek między kategoriami)
 const WORDS = [...new Map(require('./data/kalambury.json').flatMap((c) => c.w.map((word) => [word, { cat: c.cat, word }]))).values()];
 
-const PARTY_GAMES = ['fala', 'milion', 'zdanie', 'czolko', 'panstwa'];
+const PARTY_GAMES = ['fala', 'milion', 'zdanie', 'czolko', 'panstwa', 'nuta'];
 const LETTERS = [...'ABCDEFGHIJKLŁMNOPRSTUWZ'];
 const COUNT_MS = 3000; // „3, 2, 1” przed Czółkiem
 const GUESS_MS = 60000;
@@ -20,7 +21,7 @@ const ECHO_MS = 1200; // kiwnięcie i kliknięcie za to samo hasło liczą się 
 const GRACE_MS = 600; // zapas na dosłanie ostatnich liter
 const HAND = 7;
 const GOAL = 5; // tyle wygranych zdań kończy grę
-const MAX = { fala: 16, milion: 16, zdanie: 10, czolko: 16, panstwa: 10 };
+const MAX = { fala: 16, milion: 16, zdanie: 10, czolko: 16, panstwa: 10, nuta: 16 };
 
 function shuffle(a) {
   a = a.slice();
@@ -47,6 +48,7 @@ function start(kind, ids, mem, settings) {
     s.deck = shuffle(TEXT.odpowiedzi); s.discard = []; s.swapped = [];
     s.hands = Object.fromEntries(seats.map((id) => [id, []]));
   } else if (kind === 'panstwa') s.total = 5;
+  else if (kind === 'nuta') { const err = nuta.setup(s, settings); if (err) return err; }
   else {
     s.each = kind !== 'czolko' && seats.length <= 4 ? 2 : 1;
     s.total = seats.length * s.each;
@@ -102,6 +104,7 @@ function nextRound(s, live) {
   }
   s.no += 1;
   Object.assign(s, { stage: s.kind === 'czolko' ? 'ready' : 'answer', ans: {}, gain: {}, entries: null, pick: null, endAt: null });
+  if (s.kind === 'nuta') return nuta.newRound(s);
   if (s.kind === 'zdanie') refill(s);
   newCard(s);
 }
@@ -255,6 +258,7 @@ function expire(s) {
 
 // czy wszyscy połączeni już odpowiedzieli
 function settle(s, live) {
+  if (s.kind === 'nuta') return nuta.settle(s, live);
   if (s.kind === 'czolko') return;
   if (s.kind === 'panstwa') {
     if (s.stage === 'answer' && s.fin.length && s.seats.every((id) => s.fin.includes(id) || !live.has(id))) toCheck(s);
@@ -270,6 +274,7 @@ function action(s, id, isHost, m, live) {
   if (s.over || !s.seats.includes(id)) return null;
   if (s.kind === 'czolko') return czolko(s, id, isHost, m, live);
   if (s.kind === 'panstwa') return panstwa(s, id, isHost, m, live);
+  if (s.kind === 'nuta') return nuta.action(s, id, isHost, m, live, () => nextRound(s, live));
   const hero = heroId(s) === id;
   if (m.a === 'skip') {
     if (!isHost) return null;
@@ -321,6 +326,7 @@ function result(s) {
 }
 
 function view(s, me, out) {
+  if (s.kind === 'nuta') return nuta.view(s, me, out, result(s).win);
   if (s.kind === 'czolko' || s.kind === 'panstwa') return viewTimed(s, me, out);
   const hero = heroId(s) === me;
   const shown = s.stage === 'reveal';
