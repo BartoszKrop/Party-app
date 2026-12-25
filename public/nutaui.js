@@ -92,6 +92,7 @@
       przed: [`Wyszła przed rokiem ${q.year}?`, 'Za trafienie 1 pkt.'],
       starsza: ['Jest starsza czy nowsza od tej?', 'Za trafienie 1 pkt.'],
       wykonawca: ['Kto to śpiewa?', 'Za trafienie 2 pkt. Drobne literówki nie szkodzą.'],
+      przod: ['Od którego roku liczymy?', ''],
       tytul: ['Jaki to tytuł?', 'Za trafienie 2 pkt. Drobne literówki nie szkodzą.'],
     }[q.type];
   }
@@ -100,6 +101,7 @@
     if (isText(q.type)) return L.mark(x.esc(v));
     if (q.type === 'przed') return v ? `W ${q.year} lub później` : `Przed ${q.year}`;
     if (q.type === 'starsza') return v ? 'Nowsza' : 'Starsza';
+    if (q.type === 'przod') return `${v}–${v + 4}`;
     return q.type === 'dekada' ? decade(v) : String(v);
   }
   const decade = (y) => `${y}–${String(y + 9).slice(2)}`;
@@ -111,11 +113,11 @@
     if (type === 'dekada') return `<div class="tens ndec">${Array.from({ length: Math.floor(new Date().getFullYear() / 10) - 194 }, (_, i) => 1950 + i * 10).map((y) => `<button data-n="${y}" class="${s.mine === y ? 'pickd' : ''}">${decade(y)}</button>`).join('')}</div>${s.mine === null ? '' : '<p style="text-align:center">✔ Zapisane. Możesz zmienić, dopóki inni odpowiadają.</p>'}`;
     if (s.mine !== null) return `<div class="slate"><b>${word(x, s.mine)}</b></div><button class="btn ghost" data-p="undo">✔ Zapisane. Jeszcze zmieniam</button>`;
     const text = isText(type);
-    return `<div class="slate"><input id="nans" data-no="${key}" ${text ? 'maxlength="60" autocapitalize="words"' : 'maxlength="4" inputmode="numeric" pattern="[0-9]*"'} value="${esc(draft)}" placeholder="${type === 'wykonawca' ? 'Wykonawca' : text ? 'Tytuł' : 'Rok'}" aria-label="Twoja odpowiedź" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></div><button class="btn red" id="nsend">Oddaję</button>`;
+    return `<div class="slate"><input id="nans" data-no="${key}" ${text ? 'maxlength="60" autocapitalize="words"' : 'maxlength="4" inputmode="numeric" pattern="[0-9]*"'} value="${esc(draft)}" placeholder="${type === 'wykonawca' ? 'Wykonawca' : text ? 'Tytuł' : type === 'przod' ? 'Od roku' : 'Rok'}" aria-label="Twoja odpowiedź" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></div><button class="btn red" id="nsend">Oddaję</button>`;
   }
   // ---------- bingo: koło i plansza ----------
   const HUES = ['#4ea8ff', '#3ed68a', '#ffc857', '#ff6fae', '#9d7bff'];
-  const TAGS = () => ['Przed czy po', 'Rok ±4', 'Rok ±2', 'Wykonawca', 'Tytuł'];
+  const TAGS = () => ['50/50', 'Rok +4', 'Rok ±2', 'Wykonawca', 'Tytuł'];
   const SPIN = 3200; let spunKey = ''; let spunAt = 0; let spinTimer = null;
   const legend = () => `<div class="blegend">${TAGS().map((t, i) => `<span><i style="background:${HUES[i]}"></i>${t}</span>`).join('')}</div>`;
   function wheel(x) { // zwraca koło i to, czy jeszcze się kręci
@@ -156,7 +158,7 @@
     }
     const waits = `<div class="waits">${s.seats.map((id) => `<span class="${s.done.includes(id) ? 'ok' : ''} ${x.live.includes(id) ? '' : 'away'}">${ava(id)}</span>`).join('')}<small>gotowe: ${s.done.length}/${s.seats.length}</small></div>`;
     const mine = !s.inGame ? '' : s.played ? board(x) : `<div class="note">${s.audio ? 'Najpierw puść piosenkę, wtedy każdy zapisze odpowiedź.' : 'Posłuchaj: piosenka zaraz poleci z telefonu gospodarza.'}</div>`;
-    return `${top}${w ? w.html : ''}${deck(x)}${title}<p style="text-align:center">${s.bingo ? 'Dobra odpowiedź to pole w tym kolorze na twojej planszy.' : hint}</p>${mine}${waits}${s.bingo ? grid(x) : ''}${isHost ? `${s.canReroll ? '<button class="btn ghost" data-p="reroll">Inna piosenka</button>' : ''}${s.played ? '<button class="back" data-p="skip">⏭ Nie czekaj na resztę (gdy ktoś się zawiesił)</button>' : ''}` : ''}`;
+    return `${top}${w ? w.html : ''}${deck(x)}${title}<p style="text-align:center">${s.q.type === 'przod' ? 'Wpisz rok. Zaliczone, jeśli piosenka wyszła w tym roku albo do 4 lat później.' : s.bingo ? 'Dobra odpowiedź to pole w tym kolorze na twojej planszy.' : hint}</p>${mine}${waits}${s.bingo ? grid(x) : ''}${isHost ? `${s.canReroll ? '<button class="btn ghost" data-p="reroll">Inna piosenka</button>' : ''}${s.played ? '<button class="back" data-p="skip">⏭ Nie czekaj na resztę (gdy ktoś się zawiesił)</button>' : ''}` : ''}`;
   }
   function bind(root, x) {
     const on = (q, fn) => root.querySelectorAll(q).forEach((b) => b.addEventListener('click', () => fn(b)));

@@ -22,7 +22,7 @@ const AGENT_WORDS = require('./data/agenci.json');
 
 // Treści po angielsku i niemiecku: { polski tekst: [en, de] }, osobno dla każdej gry, bo „zamek” znaczy różne rzeczy.
 const TR = {};
-for (const [kind, file] of Object.entries({ pytania: 'questions', slowa: 'words', czarne: 'riddles', ranking: 'rankings', kalambury: 'kalambury', czolko: 'kalambury', agenci: 'agenci', fala: 'fala', milion: 'milion', zdanie: 'zdania', panstwa: 'panstwa' })) TR[kind] = require(`./data/i18n/${file}.json`);
+for (const [kind, file] of Object.entries({ pytania: 'questions', slowa: 'words', czarne: 'riddles', ranking: 'rankings', kalambury: 'kalambury', czolko: 'kalambury', agenci: 'agenci', fala: 'fala', milion: 'milion', panstwa: 'panstwa' })) TR[kind] = require(`./data/i18n/${file}.json`);
 const LANGS = ['pl', 'en', 'de'];
 // tłumaczenia tekstów, które ta osoba i tak widzi
 function withLang(v, lang) {
@@ -202,7 +202,7 @@ function createRoom(host) {
     ownerId: host.id, // komu oddać koronę, gdy wróci po zerwaniu połączenia
     phase: 'lobby', // lobby | play | vote | result
     settings: { game: 'pytania', remote: false, // remote: gracie na odległość, przez rozmowę
-       impostors: 'auto', impostorKnows: true, seer: true, doctor: true, percival: true, milionMode: 'mix', czolkoMode: 'czolo', panstwaMode: 'klasyk', zdanieDeck: 'nasze', nutaMode: 'mix', nutaPool: 'mix', nutaEra: 'mix', nutaStyle: 'mix' },
+       impostors: 'auto', impostorKnows: true, seer: true, doctor: true, percival: true, milionMode: 'mix', czolkoMode: 'czolo', panstwaMode: 'klasyk', zdanieDeck: 'pl', nutaMode: 'mix', nutaPool: 'mix', nutaEra: 'mix', nutaStyle: 'mix' },
     players: [host],
     round: 0,
     usedQ: new Set(),
@@ -910,7 +910,7 @@ wss.on('connection', (ws) => {
         if (['mix', 'milion', 'dycha'].includes(m.milionMode)) s.milionMode = m.milionMode;
         if (['czolo', 'reszta'].includes(m.czolkoMode)) s.czolkoMode = m.czolkoMode;
         if (['klasyk', 'impreza'].includes(m.panstwaMode)) s.panstwaMode = m.panstwaMode;
-        if (['nasze', 'cah'].includes(m.zdanieDeck)) s.zdanieDeck = m.zdanieDeck;
+        if (['pl', 'en'].includes(m.zdanieDeck)) s.zdanieDeck = m.zdanieDeck;
         if (['mix', 'lata', 'kto', 'bingo'].includes(m.nutaMode)) s.nutaMode = m.nutaMode;
         if (Object.keys(nuta.POOLS).includes(m.nutaPool)) s.nutaPool = m.nutaPool;
         if (Object.keys(nuta.ERAS).includes(m.nutaEra)) s.nutaEra = m.nutaEra;

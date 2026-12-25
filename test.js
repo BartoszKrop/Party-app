@@ -647,10 +647,12 @@ function partyRules() {
   }
   // talia Cards Against Humanity: biale i czerwone z cah.json
   {
-    const cah = require('./data/cah.json');
-    const c = party.start('zdanie', ['a', 'b', 'c'], {}, { zdanieDeck: 'cah' });
+    for (const [deck, file] of [['pl', 'cah-pl'], ['en', 'cah']]) {
+    const cah = require(`./data/${file}.json`);
+    const c = party.start('zdanie', ['a', 'b', 'c'], {}, { zdanieDeck: deck });
     assert(cah.zdania.includes(c.text) && c.need === c.text.split('____').length - 1, 'zdanie z talii CAH');
     assert(Object.values(c.hands).flat().every((x) => cah.odpowiedzi.includes(x)), 'karty z talii CAH');
+    }
   }
 
   // bingo: plansze, zakreślanie i wygrana linia
@@ -658,10 +660,10 @@ function partyRules() {
     const nuta = require('./nuta');
     const b = party.start('nuta', ['a', 'b'], {}, { nutaMode: 'bingo' });
     assert([0, 1, 2, 3, 4].every((c) => b.boards.a.filter((x) => x === c).length === 5), 'po piec pol w kolorze');
-    const live = new Set(['a', 'b']); const color = b.color; const type = nuta.COLORS[color].type;
+    const live = new Set(['a', 'b']); const color = b.color; const type = nuta.COLORS[color].types[0];
     Object.assign(b, { stage: 'answer', played: true, q: { type, year: 2000, range: 4 }, song: { artist: 'Abba', title: 'Waterloo', year: 1974 } });
-    const good = { przed: 0, zakres: 1976, wykonawca: 'abba', tytul: 'waterloo' }[type];
-    const bad = { przed: 1, zakres: 1990, wykonawca: 'xyz', tytul: 'xyz' }[type];
+    const good = { przed: 0, przod: 1971, zakres: 1976, wykonawca: 'abba', tytul: 'waterloo' }[type];
+    const bad = { przed: 1, przod: 1975, zakres: 1990, wykonawca: 'xyz', tytul: 'xyz' }[type];
     nuta.action(b, 'a', true, { a: 'ans', v: good }, live, () => {});
     nuta.action(b, 'b', false, { a: 'ans', v: bad }, live, () => {});
     assert(b.stage === 'reveal' && b.pts.a === 1 && b.pts.b === 0, 'pole za dobra odpowiedz');
@@ -673,6 +675,20 @@ function partyRules() {
     [0, 1, 2, 3, 4].forEach((i) => { b.marks.a[i] = true; });
     nuta.action(b, 'a', true, { a: 'next' }, live, () => assert.fail('po linii koniec'));
     assert(b.over && b.winners.join() === 'a', 'wygrywa linia');
+  }
+
+  // bingo: rok +4 tylko w przód, a „przed czy po” dzieli piosenki mniej więcej na pół
+  {
+    const nuta = require('./nuta');
+    const at = (v) => nuta.score({ q: { type: 'przod' }, song: { year: 1984 } }, v);
+    assert.deepStrictEqual([at(1979), at(1980), at(1984), at(1985)], [0, 1, 1, 0]);
+    for (const nutaEra of ['mix', 'stare', 'srednie', 'nowe']) {
+      const songs = nuta.songsFor({ nutaEra });
+      for (let i = 0; i < 20; i++) {
+        const y = nuta.pivot(songs); const share = songs.filter((x) => x[2] < y).length / songs.length;
+        assert(share > 0.35 && share < 0.65, nutaEra + ': ' + y + ' dzieli ' + share);
+      }
+    }
   }
 
   // zdanie: autorzy tajni do wyboru
@@ -701,7 +717,7 @@ function partyRules() {
       if (kind === 'zdanie') {
         const c = Object.values(x.hands).flat().concat(x.deck, x.discard);
         assert.strictEqual(new Set(c).size, c.length, 'karty sie nie dubluja');
-        assert.strictEqual(c.length, require('./data/zdania.json').odpowiedzi.length, 'karty nie gina');
+        assert.strictEqual(c.length, require('./data/cah-pl.json').odpowiedzi.length, 'karty nie gina');
       }
     }
     assert(x.over, kind + ' x' + n + ': gra sie konczy');
@@ -810,7 +826,7 @@ async function languages(port) {
     questions: D('questions').flatMap((x) => [x.topic, x.q, x.fake]), words: D('words').flatMap((x) => [x.cat, x.crew, x.imp, ...x.hints]),
     riddles: D('riddles').flatMap((x) => [x.riddle, x.solution]), rankings: D('rankings').flatMap((x) => [x.title, ...x.items]),
     kalambury: D('kalambury').flatMap((x) => [x.cat, ...x.w]), agenci: D('agenci'), fala: D('fala').flat(),
-    milion: [...D('milion').milion, ...D('milion').dycha], zdania: [...D('zdania').zdania, ...D('zdania').odpowiedzi], panstwa: Object.values(D('panstwa')).flat(),
+    milion: [...D('milion').milion, ...D('milion').dycha], panstwa: Object.values(D('panstwa')).flat(),
   };
   const holes = (t) => t.split('____').length;
   for (const [f, list] of Object.entries(all)) for (const t of list) {
