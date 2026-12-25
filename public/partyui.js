@@ -104,9 +104,9 @@
         ${s.canSwap ? '<button class="back" data-p="swap">Wymień wszystkie karty (raz na grę)</button>' : ''}`;
     }
     const chosen = s.stage === 'reveal' ? s.pick : pick;
-    const list = `<div class="whites">${s.entries.map((e, i) => { const a = move('deal', i); return `<button class="wc ${chosen === i ? 'sel' : ''} ${a.cls}" ${a.st} ${hero && s.stage === 'judge' ? `data-entry="${i}"` : 'disabled'}>${e.cards.map(esc).join('<hr>')}${e.id ? `<small>${esc(nameOf(e.id))}</small>` : ''}</button>`; }).join('')}</div>`;
-    if (s.stage === 'reveal') return `${red(s.entries[s.pick].cards)}<div class="res"><h2>Punkt dla: ${esc(nameOf(s.entries[s.pick].id))}!</h2></div>${list}`;
-    return `${red(chosen >= 0 ? s.entries[chosen].cards : null)}<div class="note">${hero ? 'Czytaj odpowiedzi na głos. Dotknij karty, żeby zobaczyć ją w zdaniu, i wybierz najśmieszniejszą.' : `Wybiera: <b>${esc(nameOf(s.heroId))}</b>. Nie zdradzaj, która karta jest twoja.`}</div>${list}${hero ? `<div class="dock"><button class="btn red" data-p="pick" ${pick >= 0 ? '' : 'disabled'}>Ta wygrywa</button></div>` : ''}`;
+    const list = `<div class="whites">${s.entries.map((e, i) => { const a = move('deal', i); return `<button class="wc ${chosen === i ? 'sel' : ''} ${a.cls}" ${a.st} ${hero && s.stage === 'judge' ? `data-entry="${i}"` : 'disabled'}>${e.cards.map(esc).join('<hr>')}${e.id ? `<small>${esc(nameOf(e.id))}</small>` : s.stage === 'reveal' ? '<small>losowa karta</small>' : ''}</button>`; }).join('')}</div>`;
+    if (s.stage === 'reveal') return `${red(s.entries[s.pick].cards)}<div class="res"><h2>${s.entries[s.pick].id ? `Punkt dla: ${esc(nameOf(s.entries[s.pick].id))}!` : 'Wygrała losowa karta, nikt nie dostaje punktu!'}</h2></div>${list}`;
+    return `${red(chosen >= 0 ? s.entries[chosen].cards : null)}<div class="note">${hero ? 'Czytaj odpowiedzi na głos. Dotknij karty, żeby zobaczyć ją w zdaniu, i wybierz najśmieszniejszą.' : `Wybiera: <b>${esc(nameOf(s.heroId))}</b>. Nie zdradzaj, która karta jest twoja.`}${s.seats.length <= 4 ? ' Jedna odpowiedź jest losowa, od nikogo.' : ''}</div>${list}${hero ? `<div class="dock"><button class="btn red" data-p="pick" ${pick >= 0 ? '' : 'disabled'}>Ta wygrywa</button></div>` : ''}`;
   }
 
   // ---------- Czółko: czujnik ruchu ----------
@@ -258,7 +258,7 @@
     if (s.kind === 'panstwa' && draft.length) flush(s, send);
     const el = document.querySelector('.ptimer');
     if (!el) return;
-    if (el.dataset.clock === 'stop') el.textContent = ms === null ? 'Wypełnij wszystko i wciśnij STOP' : `STOP! Zostało ${secs(ms)} s`;
+    if (el.dataset.clock === 'stop') { const n = secs(ms || 0); el.textContent = s.done.length ? `STOP! Zostało ${n} s` : `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')} · wypełnij wszystko i wciśnij STOP`; }
     else if (ms !== null) el.textContent = String(secs(ms > 60000 ? ms - 60000 : ms));
     el.classList.toggle('hot', ms !== null && ms <= 10000);
   }
