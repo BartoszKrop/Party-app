@@ -649,8 +649,30 @@ function partyRules() {
   {
     const cah = require('./data/cah.json');
     const c = party.start('zdanie', ['a', 'b', 'c'], {}, { zdanieDeck: 'cah' });
-    assert(cah.zdania.includes(c.text) && c.need === 1 && c.text.split('____').length === 2, 'zdanie z talii CAH');
+    assert(cah.zdania.includes(c.text) && c.need === c.text.split('____').length - 1, 'zdanie z talii CAH');
     assert(Object.values(c.hands).flat().every((x) => cah.odpowiedzi.includes(x)), 'karty z talii CAH');
+  }
+
+  // bingo: plansze, zakreślanie i wygrana linia
+  {
+    const nuta = require('./nuta');
+    const b = party.start('nuta', ['a', 'b'], {}, { nutaMode: 'bingo' });
+    assert([0, 1, 2, 3, 4].every((c) => b.boards.a.filter((x) => x === c).length === 5), 'po piec pol w kolorze');
+    const live = new Set(['a', 'b']); const color = b.color; const type = nuta.COLORS[color].type;
+    Object.assign(b, { stage: 'answer', played: true, q: { type, year: 2000, range: 4 }, song: { artist: 'Abba', title: 'Waterloo', year: 1974 } });
+    const good = { przed: 0, zakres: 1976, wykonawca: 'abba', tytul: 'waterloo' }[type];
+    const bad = { przed: 1, zakres: 1990, wykonawca: 'xyz', tytul: 'xyz' }[type];
+    nuta.action(b, 'a', true, { a: 'ans', v: good }, live, () => {});
+    nuta.action(b, 'b', false, { a: 'ans', v: bad }, live, () => {});
+    assert(b.stage === 'reveal' && b.pts.a === 1 && b.pts.b === 0, 'pole za dobra odpowiedz');
+    const other = b.boards.a.findIndex((c, i) => c === color && !b.marks.a[i]);
+    nuta.action(b, 'a', true, { a: 'mark', i: other }, live, () => {});
+    assert(b.marks.a[other] && b.pts.a === 1, 'znaczek przeniesiony');
+    nuta.action(b, 'b', false, { a: 'mark', i: 0 }, live, () => {});
+    assert(b.pts.b === 0, 'bez dobrej odpowiedzi nie ma pola');
+    [0, 1, 2, 3, 4].forEach((i) => { b.marks.a[i] = true; });
+    nuta.action(b, 'a', true, { a: 'next' }, live, () => assert.fail('po linii koniec'));
+    assert(b.over && b.winners.join() === 'a', 'wygrywa linia');
   }
 
   // zdanie: autorzy tajni do wyboru

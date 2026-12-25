@@ -65,6 +65,7 @@ function addSeat(s, id) {
   s.pts[id] = 0;
   if (s.each) s.total += s.each;
   if (s.kind === 'zdanie') { s.hands[id] = []; refill(s); }
+  if (s.kind === 'nuta') nuta.join(s, id);
 }
 const heroId = (s) => s.seats[s.heroIdx];
 // kto odpowiada: wszyscy poza bohaterem (przy jednym graczu, do testów, także on)
@@ -322,6 +323,7 @@ function action(s, id, isHost, m, live) {
 }
 
 function result(s) {
+  if (s.winners && s.winners.length && s.seats.length > 1) return { win: s.winners, lose: [] };
   const top = Math.max(...Object.values(s.pts));
   if (!s.over || s.seats.length < 2 || top <= 0) return { win: [], lose: [] };
   return { win: s.seats.filter((id) => s.pts[id] === top), lose: [] };
