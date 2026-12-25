@@ -12,6 +12,35 @@ const ROUNDS = 10;
 const TRIES = 6; // tyle piosenek próbujemy, zanim powiemy, że się nie da
 const TYPES = { lata: ['rok', 'zakres', 'dekada', 'przed', 'starsza'], kto: ['wykonawca', 'tytul'] };
 TYPES.mix = [...TYPES.lata, ...TYPES.kto];
+// Bingo jak w Hitsterze: każdy ma planszę 5×5 w pięciu kolorach, koło losuje kolor (czyli pytanie),
+// a za dobrą odpowiedź zakreśla się pole w tym kolorze. Wygrywa pierwsza linia z pięciu.
+const COLORS = [{ type: 'przed' }, { type: 'zakres', range: 4 }, { type: 'zakres', range: 2 }, { type: 'wykonawca' }, { type: 'tytul' }];
+const PIVOT = { mix: 2000, stare: 1980, srednie: 2000, nowe: 2018 }; // „przed czy po” którym rokiem
+const LINES = [];
+for (let i = 0; i < 5; i++) LINES.push([0, 1, 2, 3, 4].map((k) => i * 5 + k), [0, 1, 2, 3, 4].map((k) => k * 5 + i));
+LINES.push([0, 6, 12, 18, 24], [4, 8, 12, 16, 20]);
+const hasLine = (marks) => LINES.some((l) => l.every((i) => marks[i]));
+function newBoard() {
+  const cells = Array.from({ length: 25 }, (_, i) => i % 5);
+  for (let i = 24; i > 0; i--) { const j = crypto.randomInt(i + 1); [cells[i], cells[j]] = [cells[j], cells[i]]; }
+  return cells;
+}
+function join(s, id) {
+  if (s.mode === 'bingo') { s.boards[id] = newBoard(); s.marks[id] = Array(25).fill(false); }
+}
+// wolne pole w kolorze, najlepiej w linii, w której jest już najwięcej zakreślonych
+function bestCell(s, id) {
+  const m = s.marks[id];
+  const worth = (i) => Math.max(...LINES.filter((l) => l.includes(i)).map((l) => l.filter((k) => m[k]).length));
+  return s.boards[id].map((c, i) => i).filter((i) => s.boards[id][i] === s.color && !m[i]).sort((a, b) => worth(b) - worth(a))[0];
+}
+function place(s, id, i) { // zakreślone w tej rundzie pole można przestawić, dopóki nie ma następnej
+  const old = s.placed[id];
+  if (old !== undefined) { s.marks[id][old] = false; delete s.placed[id]; }
+  if (i !== undefined) { s.marks[id][i] = true; s.placed[id] = i; }
+  s.pts[id] = s.marks[id].filter(Boolean).length;
+}
+
 // kategorie, które można łączyć: skąd, z jakich lat, jaki styl
 const POOLS = { swiat: SONGS.swiat, pl: SONGS.pl, mix: [...SONGS.swiat, ...SONGS.pl] };
 const ERAS = { mix: [0, 9999], stare: [0, 1989], srednie: [1990, 2009], nowe: [2010, 9999] };
@@ -72,8 +101,12 @@ function draw(mem, list) { // bez powtórek przez cały wieczór, także po zmia
   return x;
 }
 function setup(s, settings) {
-  s.total = ROUNDS;
-  s.mode = TYPES[settings.nutaMode] ? settings.nutaMode : 'mix';
+  s.mode = settings.nutaMode === 'bingo' || TYPES[settings.nutaMode] ? settings.nutaMode : 'mix';
+  s.total = s.mode === 'bingo' ? null : ROUNDS; // bingo trwa, aż ktoś ułoży linię
+  if (s.mode === 'bingo') {
+    s.pivot = PIVOT[settings.nutaEra] || PIVOT.mix; s.boards = {}; s.marks = {}; s.winners = [];
+    s.seats.forEach((id) => join(s, id));
+  }
   s.songs = songsFor(settings);
   if (s.songs.length < ROUNDS) return `W tym zestawie jest za mało piosenek: ${s.songs.length}. Zmień lata albo styl.`;
   s.remote = !!settings.remote;
@@ -81,8 +114,13 @@ function setup(s, settings) {
   return null;
 }
 function newRound(s) {
-  if (!s.bag.length) s.bag = TYPES[s.mode].slice();
-  Object.assign(s, { stage: 'load', q: { type: s.bag.splice(crypto.randomInt(s.bag.length), 1)[0] }, song: null, audio: null, thanYear: null, played: false, misses: 0, down: 0, offline: false });
+  let type;
+  if (s.mode === 'bingo') { s.color = crypto.randomInt(COLORS.length); s.placed = {}; type = COLORS[s.color].type; }
+  else {
+    if (!s.bag.length) s.bag = TYPES[s.mode].slice();
+    type = s.bag.splice(crypto.randomInt(s.bag.length), 1)[0];
+  }
+  Object.assign(s, { stage: 'load', q: { type }, song: null, audio: null, thanYear: null, played: false, misses: 0, down: 0, offline: false });
   look(s);
 }
 function nextSong(s) {
@@ -98,6 +136,10 @@ function ready(s, song, hit) {
   if (q.type === 'przed') { // rok graniczny blisko, ale nie zawsze po tej samej stronie
     const d = 1 + crypto.randomInt(8); const min = song.year - d + 1;
     q.year = crypto.randomInt(2) && song.year + d <= THIS_YEAR() ? song.year + d : min;
+  }
+  if (s.mode === 'bingo') {
+    if (q.type === 'zakres') q.range = COLORS[s.color].range;
+    if (q.type === 'przed') q.year = s.pivot;
   }
   if (q.type === 'starsza') {
     const other = (gap) => s.songs.filter((x) => { const n = Math.abs(x[2] - song.year); return n >= 1 && n <= gap; });
@@ -138,6 +180,11 @@ function valid(s, v) {
   return v >= 1900 && v <= THIS_YEAR() ? v : null;
 }
 function setPts(s, id, n) {
+  if (s.mode === 'bingo') {
+    place(s, id, n ? bestCell(s, id) : undefined);
+    if (n) s.gain[id] = 1; else delete s.gain[id];
+    return;
+  }
   s.pts[id] += n - (s.gain[id] || 0);
   if (n) s.gain[id] = n; else delete s.gain[id];
 }
@@ -159,14 +206,22 @@ function action(s, id, isHost, m, live, next) {
     s.ans[id] = v;
     settle(s, live);
   } else if (m.a === 'undo' && answer) delete s.ans[id];
-  else if (!isHost) return null;
+  else if (m.a === 'mark' && s.mode === 'bingo' && s.stage === 'reveal' && !s.over && s.gain[id]) {
+    if (s.boards[id][m.i] === s.color && (!s.marks[id][m.i] || s.placed[id] === m.i)) place(s, id, m.i);
+  } else if (!isHost) return null;
   else if (m.a === 'found' && s.stage === 'load') found(s, m);
   else if (m.a === 'retry' && s.stage === 'fail') { Object.assign(s, { stage: 'load', misses: 0, down: 0, offline: false }); look(s); }
-  else if (m.a === 'reroll' && answer && !Object.keys(s.ans).length) { s.bag.push(s.q.type); newRound(s); } // zły fragment albo cisza
+  else if (m.a === 'reroll' && answer && !Object.keys(s.ans).length) {
+    if (s.mode === 'bingo') { Object.assign(s, { stage: 'load', q: { type: s.q.type }, song: null, audio: null, played: false, misses: 0, down: 0 }); look(s); } // kolor zostaje
+    else { s.bag.push(s.q.type); newRound(s); }
+  } // zły fragment albo cisza
   else if (m.a === 'skip' && answer) reveal(s);
   else if (m.a === 'skip' && s.stage === 'fail') { s.stage = 'reveal'; s.over = true; }
   else if (m.a === 'fix' && s.stage === 'reveal' && isText(s.q.type) && s.ans[m.id] !== undefined) setPts(s, m.id, s.gain[m.id] ? 0 : 2);
-  else if (m.a === 'next' && s.stage === 'reveal') { if (s.no >= s.total) s.over = true; else next(); }
+  else if (m.a === 'next' && s.stage === 'reveal') {
+    if (s.mode === 'bingo') s.winners = s.seats.filter((x) => hasLine(s.marks[x]));
+    if (s.mode === 'bingo' ? s.winners.length : s.no >= s.total) s.over = true; else next();
+  }
   return null;
 }
 function view(s, me, out, win) {
@@ -175,7 +230,11 @@ function view(s, me, out, win) {
     done: Object.keys(s.ans), mine: s.ans[me] === undefined ? null : s.ans[me], inGame, q: s.q, played: s.played, offline: s.offline, remote: s.remote, clip: CLIP,
     canReroll: s.stage === 'answer' && !Object.keys(s.ans).length,
     todo: false }); // bez dzwonka „twoja kolej”, bo zagłuszałby piosenkę
+  if (s.mode === 'bingo') {
+    out.bingo = { color: s.color, board: s.boards[me] || null, marks: s.marks[me] || null, placed: shown && s.placed[me] !== undefined ? s.placed[me] : null,
+      lines: s.seats.filter((id) => hasLine(s.marks[id])) };
+  }
   if (shown) { out.song = s.song; out.all = s.ans; if (s.thanYear && s.q.type === 'starsza') out.thanYear = s.thanYear; }
 }
 
-module.exports = { setup, newRound, settle, action, view, score, choose, sameText, songsFor, SONGS, TYPES, POOLS, ERAS, STYLES };
+module.exports = { setup, newRound, settle, action, view, score, choose, sameText, songsFor, SONGS, TYPES, POOLS, ERAS, STYLES, COLORS, join, hasLine };

@@ -385,3 +385,18 @@ body{--c:#a78bff}
 .nsong .ny{font:800 42px/1 Bricolage,system-ui,sans-serif;color:var(--c)}.nsong a{color:var(--mut);font-size:14px;margin-top:4px;padding:6px 0}
 .pn .nsaid{display:block;font-size:16px;color:var(--tx)}
 @keyframes spin{to{transform:rotate(1turn)}}
+.links a{color:var(--mut)}
+/* bingo w „Co to leci?” */
+.nwheel{position:relative;width:180px;height:180px;margin:10px auto}
+.nwheel>div{width:100%;height:100%;border-radius:50%;border:4px solid var(--card2);animation:nspin 3.2s cubic-bezier(.15,.7,.2,1) both;transform:rotate(var(--to))}
+.nwheel .pin{position:absolute;top:-8px;left:50%;margin-left:-10px;border:10px solid transparent;border-top:18px solid var(--tx);z-index:1}
+.nwheel.done{width:90px;height:90px}
+.nwheel.done>div{animation:none}
+@keyframes nspin{from{transform:rotate(0)}to{transform:rotate(var(--to))}}
+.bpick{text-align:center;font-size:20px}
+.bboard{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;max-width:320px;margin:12px auto}
+.bboard button{aspect-ratio:1;border-radius:10px;border:3px solid var(--c);background:transparent;color:#14121f;font-size:24px;font-weight:700;padding:0;opacity:1}
+.bboard button.on{background:var(--c)}
+.bboard button.free{box-shadow:0 0 0 3px var(--tx)}
+.blegend{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 12px;font-size:13px;color:var(--mut)}
+.blegend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px}

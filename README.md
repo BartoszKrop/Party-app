@@ -17,7 +17,7 @@ Rundowe (logika w `party.js`, widok w `public/partyui.js`):
 - **Milion, ale…** – milion albo 10/10 z haczykiem (`data/milion.json`: `{ "milion": [], "dycha": [] }`).
 - **Czółko** – 60 sekund zgadywania, hasła z `data/kalambury.json`.
 - **Państwa-miasta** – litera, sześć kategorii (`data/panstwa.json`), STOP i wspólne sprawdzanie.
-- **Dokończ zdanie** – czerwone zdania z luką `____`, białe odpowiedzi w mianowniku (`data/zdania.json`: `{ "zdania": [], "odpowiedzi": [] }`).
+- **Dokończ zdanie** – czerwone zdania z luką `____`, białe odpowiedzi w mianowniku (`data/zdania.json`: `{ "zdania": [], "odpowiedzi": [] }`). Druga talia do wyboru w lobby to angielska podstawka [Cards Against Humanity](https://www.cardsagainsthumanity.com) (`data/cah.json`), licencja [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), z [json-against-humanity](https://github.com/crhallberg/json-against-humanity). Zmiany: usunięte część kart o dzieciach, do pytań dodana luka. Tylko do użytku niekomercyjnego.
 
 - **Co to leci?** – 10 sekund losowego fragmentu piosenki i pytanie o rok (dokładny albo z zakresem), dekadę, „przed czy po”, wykonawcę lub tytuł. Logika w `nuta.js`, widok w `public/nutaui.js`.
 

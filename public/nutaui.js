@@ -113,6 +113,24 @@
     const text = isText(type);
     return `<div class="slate"><input id="nans" data-no="${key}" ${text ? 'maxlength="60" autocapitalize="words"' : 'maxlength="4" inputmode="numeric" pattern="[0-9]*"'} value="${esc(draft)}" placeholder="${type === 'wykonawca' ? 'Wykonawca' : text ? 'Tytuł' : 'Rok'}" aria-label="Twoja odpowiedź" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></div><button class="btn red" id="nsend">Oddaję</button>`;
   }
+  // ---------- bingo: koło i plansza ----------
+  const HUES = ['#4ea8ff', '#3ed68a', '#ffc857', '#ff6fae', '#9d7bff'];
+  const TAGS = () => ['Przed czy po', 'Rok ±4', 'Rok ±2', 'Wykonawca', 'Tytuł'];
+  const SPIN = 3200; let spunKey = ''; let spunAt = 0; let spinTimer = null;
+  const legend = () => `<div class="blegend">${TAGS().map((t, i) => `<span><i style="background:${HUES[i]}"></i>${t}</span>`).join('')}</div>`;
+  function wheel(x) { // zwraca koło i to, czy jeszcze się kręci
+    const { s } = x; const k = x.round + ':' + s.no;
+    if (k !== spunKey) { spunKey = k; spunAt = Date.now(); clearTimeout(spinTimer); spinTimer = setTimeout(() => redraw(), SPIN + 60); }
+    const t = Date.now() - spunAt; const spinning = t < SPIN;
+    const to = 4 * 360 - (s.bingo.color * 72 + 36); // strzałka u góry, na środku wylosowanego koloru
+    const bg = HUES.map((h, i) => `${h} ${i * 72}deg ${(i + 1) * 72}deg`).join(',');
+    return { spinning, html: `<div class="nwheel ${spinning ? '' : 'done'}"><i class="pin"></i><div style="background:conic-gradient(${bg});--to:${to}deg;animation-delay:-${Math.min(t, SPIN)}ms"></div></div><p class="bpick" style="color:${HUES[s.bingo.color]}"><b>${spinning ? 'Kręcimy…' : TAGS()[s.bingo.color]}</b></p>` };
+  }
+  function grid(x) {
+    const b = x.s.bingo; if (!b.board) return '';
+    const can = x.s.stage === 'reveal' && x.s.gain[x.me];
+    return `<div class="bboard">${b.board.map((c, i) => { const on = b.marks[i]; const free = can && c === b.color && (!on || b.placed === i); return `<button style="--c:${HUES[c]}" class="${on ? 'on' : ''} ${free ? 'free' : ''} ${b.placed === i ? 'new' : ''}" ${free ? `data-cell="${i}"` : 'disabled'} aria-label="${TAGS()[c]}">${on ? '✔' : ''}</button>`; }).join('')}</div>${legend()}${can && b.placed !== null ? '<p style="text-align:center">Możesz przenieść nowy znaczek na inne pole w tym kolorze.</p>' : ''}`;
+  }
   function html(x) {
     const { s, esc, nameOf, ava, isHost } = x;
     const k = x.round + ':' + s.no + ':' + s.q.type + ':' + s.stage;
@@ -120,26 +138,30 @@
     redraw = x.rerender;
     load(s.audio);
     const [ask, hint] = question(x);
-    const top = `<p class="nno">runda ${s.no} z ${s.total}</p>`;
+    const top = s.bingo ? `<p class="nno">runda ${s.no}</p>` : `<p class="nno">runda ${s.no} z ${s.total}</p>`;
+    const w = s.bingo && (s.stage === 'load' || s.stage === 'answer') && !s.over ? wheel(x) : null;
     if (s.over) return '';
-    if (s.stage === 'load') return `${top}<div class="note">Losuję piosenkę…</div>`;
+    if (s.stage === 'load') return `${top}${w ? w.html : ''}<div class="note">Losuję piosenkę…</div>`;
     if (s.stage === 'fail') return `${top}<div class="note">${s.offline ? 'Telefon gospodarza nie połączył się z Deezerem. Wyłączcie na nim blokadę reklam albo VPN.' : 'Nie udało się pobrać piosenki z Deezera.'}</div>${isHost ? '<button class="btn red" data-p="retry">Spróbuj jeszcze raz</button><button class="back" data-p="skip">Zakończ grę i pokaż wyniki</button>' : '<p style="text-align:center">Gospodarz może spróbować jeszcze raz.</p>'}`;
+    if (w && w.spinning) return `${top}${w.html}${grid(x)}`;
     const than = s.q.type === 'starsza' ? `<div class="card than">${name(x, s.q.than)}${s.thanYear ? ` <b class="gain">${s.thanYear}</b>` : ''}</div>` : '';
     const title = `<h2 class="nask">${ask}</h2>${than}`;
     if (s.stage === 'reveal') {
       const g = s.song; const fix = isHost && isText(s.q.type);
-      return `${top}<div class="nsong">${g.cover ? `<img src="${esc(g.cover)}" alt="" width="96" height="96">` : ''}<div><b class="ny">${g.year}</b><b>${L.mark(esc(g.title))}</b><span>${L.mark(esc(g.artist))}</span>${g.link ? `<a href="${esc(g.link)}" target="_blank" rel="noopener">Cała piosenka w Deezerze</a>` : ''}</div></div>${deck(x)}${title}
-        <div class="card"><ul class="players">${s.seats.map((id) => { const v = s.all[id]; const n = s.gain[id] || 0; return `<li>${ava(id)}<span class="pn">${esc(nameOf(id))}<small class="nsaid">${v === undefined ? 'brak odpowiedzi' : word(x, v)}</small></span>${fix && v !== undefined ? `<button class="fixw ${n ? 'on' : ''}" data-nfix="${esc(id)}" aria-label="Zmień wynik: ${esc(nameOf(id))}">${n ? '✔' : '✕'}</button>` : `<span class="${n ? 'gain' : 'fl'}">${n ? '+' + n : '✕'}</span>`}</li>`; }).join('')}</ul></div>
+      const bingo = s.bingo ? `${s.bingo.lines.length ? `<div class="res"><h2>Bingo! ${esc(s.bingo.lines.map(nameOf).join(', '))}</h2></div>` : ''}${grid(x)}` : '';
+      return `${top}<div class="nsong">${g.cover ? `<img src="${esc(g.cover)}" alt="" width="96" height="96">` : ''}<div><b class="ny">${g.year}</b><b>${L.mark(esc(g.title))}</b><span>${L.mark(esc(g.artist))}</span>${g.link ? `<a href="${esc(g.link)}" target="_blank" rel="noopener">Cała piosenka w Deezerze</a>` : ''}</div></div>${deck(x)}${title}${bingo}
+        <div class="card"><ul class="players">${s.seats.map((id) => { const v = s.all[id]; const n = s.gain[id] || 0; return `<li>${ava(id)}<span class="pn">${esc(nameOf(id))}<small class="nsaid">${v === undefined ? 'brak odpowiedzi' : word(x, v)}</small></span>${fix && v !== undefined ? `<button class="fixw ${n ? 'on' : ''}" data-nfix="${esc(id)}" aria-label="Zmień wynik: ${esc(nameOf(id))}">${n ? '✔' : '✕'}</button>` : `<span class="${n ? 'gain' : 'fl'}">${n ? (s.bingo ? '✔' : '+' + n) : '✕'}</span>`}</li>`; }).join('')}</ul></div>
         ${fix ? '<p style="text-align:center">Coś się źle policzyło? Dotknij wyniku przy osobie.</p>' : ''}
-        ${isHost ? `<div class="dock"><button class="btn red" data-p="next">${s.no >= s.total ? 'Pokaż wyniki' : 'Następna piosenka'}</button></div>` : '<p style="text-align:center">Zaraz następna piosenka…</p>'}`;
+        ${isHost ? `<div class="dock"><button class="btn red" data-p="next">${(s.bingo ? s.bingo.lines.length : s.no >= s.total) ? 'Pokaż wyniki' : s.bingo ? 'Zakręć kołem' : 'Następna piosenka'}</button></div>` : '<p style="text-align:center">Zaraz następna piosenka…</p>'}`;
     }
     const waits = `<div class="waits">${s.seats.map((id) => `<span class="${s.done.includes(id) ? 'ok' : ''} ${x.live.includes(id) ? '' : 'away'}">${ava(id)}</span>`).join('')}<small>gotowe: ${s.done.length}/${s.seats.length}</small></div>`;
     const mine = !s.inGame ? '' : s.played ? board(x) : `<div class="note">${s.audio ? 'Najpierw puść piosenkę, wtedy każdy zapisze odpowiedź.' : 'Posłuchaj: piosenka zaraz poleci z telefonu gospodarza.'}</div>`;
-    return `${top}${deck(x)}${title}<p style="text-align:center">${hint}</p>${mine}${waits}${isHost ? `${s.canReroll ? '<button class="btn ghost" data-p="reroll">Inna piosenka</button>' : ''}${s.played ? '<button class="back" data-p="skip">⏭ Nie czekaj na resztę (gdy ktoś się zawiesił)</button>' : ''}` : ''}`;
+    return `${top}${w ? w.html : ''}${deck(x)}${title}<p style="text-align:center">${s.bingo ? 'Dobra odpowiedź to pole w tym kolorze na twojej planszy.' : hint}</p>${mine}${waits}${s.bingo ? grid(x) : ''}${isHost ? `${s.canReroll ? '<button class="btn ghost" data-p="reroll">Inna piosenka</button>' : ''}${s.played ? '<button class="back" data-p="skip">⏭ Nie czekaj na resztę (gdy ktoś się zawiesił)</button>' : ''}` : ''}`;
   }
   function bind(root, x) {
     const on = (q, fn) => root.querySelectorAll(q).forEach((b) => b.addEventListener('click', () => fn(b)));
     on('#nplay', () => play(x));
+    on('[data-cell]', (b) => x.send({ t: 'p', a: 'mark', i: Number(b.dataset.cell) }));
     on('[data-n]', (b) => x.send({ t: 'p', a: 'ans', v: Number(b.dataset.n) }));
     on('[data-nfix]', (b) => x.send({ t: 'p', a: 'fix', id: b.dataset.nfix }));
     const f = document.getElementById('nans');
