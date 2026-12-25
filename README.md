@@ -51,7 +51,7 @@ Darmowy plan usypia po bezczynności, pierwsze wejście może trwać ok. pół m
 - `data/piosenki.json`: `{ "swiat": [], "pl": [] }`, każda piosenka to `[wykonawca, tytuł, rok pierwszego wydania, "rock" | "taniec" | "pop"]`. Rok jest wpisany ręcznie, bo serwisy często podają datę remastera albo składanki.
 
 ## Muzyka
-Serwer przed każdą piosenką „Co to leci?” pyta publiczne API Deezera o 30-sekundową zapowiedź (bez klucza), a telefon odtwarza z niej losowe 10 sekund. Piosenek bez zapowiedzi gra nie używa. Regulamin Deezera pozwala na to tylko prywatnie i niekomercyjnie.
+Przed każdą piosenką „Co to leci?” telefon gospodarza pyta publiczne API Deezera o 30-sekundową zapowiedź (bez klucza, przez JSONP), serwer wybiera właściwe nagranie, a telefon odtwarza z niego losowe 10 sekund. Serwer sam nie pyta, bo Deezer odrzuca adresy Rendera (403). Piosenek bez zapowiedzi gra nie używa. Regulamin Deezera pozwala na to tylko prywatnie i niekomercyjnie.
 
 ## Języki
 Polski, angielski, niemiecki. Domyślnie język telefonu (inny niż te trzy: angielski), wybór na dole ekranu. Każdy gracz w pokoju ma swój.

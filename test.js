@@ -4,8 +4,6 @@ process.env.OSZUST_MS = '0';
 // Test end-to-end: 5 graczy, runda pytan, glosowanie, wynik, runda slow, rejoin.
 const assert = require('assert');
 const WebSocket = require('ws');
-const DEEZER = require('http').createServer(fakeDeezer).listen(0);
-process.env.DEEZER_URL = 'http://localhost:' + DEEZER.address().port;
 const { server } = require('./server');
 
 function client(port) {
@@ -14,7 +12,7 @@ function client(port) {
   c.send = (o) => ws.send(JSON.stringify(o));
   ws.on('message', (d) => {
     const m = JSON.parse(d);
-    if (m.t === 'state') { c.state = m.room; c.me = m.me; }
+    if (m.t === 'state') { c.state = m.room; c.me = m.me; if (m.room.s && m.room.s.find) c.send({ t: 'p', a: 'found', n: m.room.s.find.n, list: fakeDeezer(m.room.s.find) }); }
     if (m.t === 'joined') { c.token = m.token; c.code = m.code; }
     if (m.t === 'error') c.errors.push(m.msg);
   });
@@ -819,13 +817,12 @@ async function languages(port) {
 }
 
 // ---------- Co to leci? ----------
-// udawany Deezer: oddaje najpierw cover i koncert, potem wlasciwe nagranie
+// udawany telefon gospodarza: oddaje najpierw cover, koncert i obcy adres, potem wlasciwe nagranie
 let deezerDown = false;
-function fakeDeezer(req, res) {
-  if (deezerDown) { res.writeHead(500); return res.end(); }
-  const [, artist, title] = /^artist:"(.*)" track:"(.*)"$/.exec(new URL(req.url, 'http://x').searchParams.get('q'));
-  const t = (name, tt, n) => ({ title: tt, title_short: tt, link: 'https://www.deezer.com/track/' + n, preview: `https://cdn.test/${n}.mp3`, artist: { name }, album: { title: 'A', cover_medium: 'https://cdn.test/c.jpg' } });
-  res.end(JSON.stringify({ data: [t('Karaoke Band', title, 1), t(artist, title + ' (Live)', 2), { ...t(artist, title, 3), preview: '' }, t(artist, title + ' (Remastered 2011)', 4)] }));
+function fakeDeezer({ artist, title }) {
+  if (deezerDown) return null;
+  const t = (name, tt, n, host = 'cdnt-preview.dzcdn.net') => ({ title: tt, title_short: tt, link: 'https://www.deezer.com/track/' + n, preview: `https://${host}/${n}.mp3`, artist: { name }, album: { title: 'A', cover_medium: 'https://cdn-images.dzcdn.net/c.jpg' } });
+  return [t('Karaoke Band', title, 1), t(artist, title + ' (Live)', 2), t(artist, title, 3, 'zly-dzcdn.net'), { ...t(artist, title, 5), preview: '' }, t(artist, title + ' (Remastered 2011)', 4)];
 }
 async function songs(port) {
   const nuta = require('./nuta');
@@ -857,7 +854,7 @@ async function songs(port) {
   for (let r = 1; r <= 10; r++) {
     assert.strictEqual(S(0).stage, 'answer'); assert.strictEqual(S(0).no, r);
     assert(S(0).audio.url.endsWith('/4.mp3') && S(0).audio.to - S(0).audio.from === 10 && S(0).audio.to <= 29, 'dobre nagranie, 10 sekund');
-    assert(!S(1).audio && !S(1).song && !S(0).song && !S(0).all, 'nic nie wycieka');
+    assert(!S(1).audio && !S(1).find && !S(1).song && !S(0).song && !S(0).all, 'nic nie wycieka');
     const { type } = S(0).q; seen.add(type);
     const v = type === 'wykonawca' || type === 'tytul' ? 'xyz' : type === 'dekada' ? 1980 : type === 'przed' || type === 'starsza' ? 0 : 1990;
     await p(1, { a: 'ans', v }); assert.strictEqual(S(0).done.length, 0, 'najpierw piosenka');
@@ -891,9 +888,9 @@ async function songs(port) {
   c[0].send({ t: 'settings', nutaEra: 'nowe', nutaStyle: 'mix' }); c[0].send({ t: 'start' }); await wait(120);
   await p(0, { a: 'played' }); await p(0, { a: 'skip' }); assert(S(0).song.year >= 2010);
   // zdalnie: kazdy ma dzwiek; Deezer nie dziala: komunikat, ponowienie, koniec
-  deezerDown = true; const err = console.error; console.error = () => {};
+  deezerDown = true;
   c[0].send({ t: 'lobby' }); c[0].send({ t: 'settings', remote: true }); c[0].send({ t: 'start' }); await wait(120);
-  assert.strictEqual(S(0).stage, 'fail'); deezerDown = false; console.error = err;
+  assert.strictEqual(S(0).stage, 'fail'); assert(S(1).offline && !S(1).find); deezerDown = false;
   await p(1, { a: 'retry' }); assert.strictEqual(S(0).stage, 'fail'); await p(0, { a: 'retry' }); await wait(60);
   assert(S(0).stage === 'answer' && S(1).audio); await p(1, { a: 'played' }); assert(S(0).played);
   for (const x of c) x.ws.close();
