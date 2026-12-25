@@ -15,6 +15,7 @@ const LETTERS = [...'ABCDEFGHIJKLŁMNOPRSTUWZ'];
 const COUNT_MS = 3000; // „3, 2, 1” przed Czółkiem
 const GUESS_MS = 60000;
 const STOP_MS = 10000; // tyle mają pozostali po pierwszym STOP
+const ECHO_MS = 1200; // kiwnięcie i kliknięcie za to samo hasło liczą się raz
 const GRACE_MS = 600; // zapas na dosłanie ostatnich liter
 const HAND = 7;
 const GOAL = 5; // tyle wygranych zdań kończy grę
@@ -72,7 +73,7 @@ function newCard(s) {
     s.type = s.mode === 'milion' || s.mode === 'dycha' ? s.mode : (s.no % 2 ? 'milion' : 'dycha');
     s.text = draw(s.mem, s.type, DEALS[s.type]);
   } else if (s.kind === 'czolko') {
-    s.words = []; s.word = draw(s.mem, 'czolko', WORDS);
+    s.words = []; s.word = draw(s.mem, 'czolko', WORDS); s.lastAt = 0; s.lastBy = null; s.tilt = false;
   } else if (s.kind === 'panstwa') {
     s.letter = draw(s.mem, 'litera', LETTERS);
     s.cats = CATS[s.mode] || CATS.klasyk;
@@ -134,27 +135,43 @@ function reveal(s) {
 }
 // ---------- Czółko ----------
 function endGuessing(s) {
+  // hasło przerwane przez zegar też trafia na listę, bo ktoś mógł zdążyć w ostatniej chwili
+  if (s.endAt - Date.now() <= GUESS_MS) s.words.push({ word: s.word.word, ok: false, late: true });
   s.endAt = null;
   s.stage = 'reveal';
   gainPts(s, heroId(s), s.words.filter((w) => w.ok).length);
-  if (s.no >= s.total) s.over = true;
+}
+// poprawka po rundzie: pomyłkowe kiwnięcie albo kliknięcie
+function fixWord(s, i) {
+  const w = Number.isInteger(i) && s.words[i];
+  if (!w) return;
+  w.ok = !w.ok;
+  const h = heroId(s); const n = s.words.filter((v) => v.ok).length;
+  s.pts[h] += n - (s.gain[h] || 0);
+  if (n) s.gain[h] = n; else delete s.gain[h];
 }
 function czolko(s, id, isHost, m, live) {
   const hero = heroId(s) === id;
   if (m.a === 'go' && s.stage === 'ready' && hero) {
-    s.stage = 'go';
+    s.stage = 'go'; s.tilt = m.tilt === true && s.mode !== 'reszta';
     s.endAt = Date.now() + COUNT_MS + GUESS_MS;
   } else if (m.a === 'word' && s.stage === 'go' && typeof m.ok === 'boolean') {
     // n chroni przed podwójnym zaliczeniem, gdy dwie osoby klikną naraz
     if (m.n !== s.words.length || s.endAt - Date.now() > GUESS_MS) return null;
-    if (hero && m.ok && s.seats.length > 1) return null;
+    // zgadujący sam zalicza tylko kiwnięciem telefonu przy czole
+    if (hero && m.ok && s.seats.length > 1 && s.mode === 'reszta') return null;
+    if (s.lastBy && s.lastBy !== id && Date.now() - s.lastAt < ECHO_MS) return null;
+    s.lastBy = id; s.lastAt = Date.now();
     s.words.push({ word: s.word.word, ok: m.ok });
     s.word = draw(s.mem, 'czolko', WORDS);
   } else if (m.a === 'end' && s.stage === 'go' && (hero || isHost)) endGuessing(s);
   else if (m.a === 'skip' && isHost) {
     if (s.stage === 'go') endGuessing(s);
     else if (s.stage === 'ready') { if (s.no >= s.total) s.over = true; else nextRound(s, live); }
-  } else if (m.a === 'next' && s.stage === 'reveal' && (isHost || hero)) nextRound(s, live);
+  } else if (m.a === 'fix' && s.stage === 'reveal') fixWord(s, m.i);
+  else if (m.a === 'next' && s.stage === 'reveal' && (isHost || hero)) {
+    if (s.no >= s.total) s.over = true; else nextRound(s, live);
+  }
   return null;
 }
 
@@ -323,7 +340,7 @@ function viewTimed(s, me, out) {
   if (s.kind === 'czolko') {
     const hero = heroId(s) === me;
     out.heroId = heroId(s);
-    out.words = s.words;
+    out.words = s.words; out.tilt = s.tilt;
     if (s.endAt) out.leftMs = s.endAt - Date.now();
     if (s.stage === 'go') { out.cat = s.word.cat; if (!hero || s.mode !== 'reszta' || s.seats.length === 1) out.word = s.word.word; }
     out.todo = !s.over && s.stage === 'ready' && hero;

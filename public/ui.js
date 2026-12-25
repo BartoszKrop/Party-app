@@ -79,6 +79,7 @@
   const myTurn = () => { tones([[660, 0, 0.14], [880, 0.12, 0.22]]); buzz([60, 50, 90]); };
   const finale = () => { tones([[523, 0, 0.16], [659, 0.13, 0.16], [784, 0.26, 0.16], [1047, 0.39, 0.4]]); buzz(200); };
   const ding = (ok) => { tones(ok ? [[784, 0, 0.1], [1175, 0.08, 0.18]] : [[330, 0, 0.16]]); buzz(ok ? 60 : 25); };
+  const blip = (hi) => { tones([[hi ? 988 : 494, 0, hi ? 0.3 : 0.09]]); buzz(hi ? 80 : 20); };
   const buzzer = () => { tones([[220, 0, 0.25], [196, 0.22, 0.5]]); buzz([200, 80, 200]); };
   const toggleSound = () => { soundOn = !soundOn; ls.set('pa_sound', soundOn ? '1' : '0'); if (soundOn) myTurn(); };
 
@@ -119,5 +120,5 @@
     return qrCache[text];
   }
 
-  window.UI = { icon, avatar, AV, COL, mine, setMine, myTurn, finale, ding, buzzer, toggleSound, soundOn: () => soundOn, wake, confetti, qr };
+  window.UI = { icon, avatar, AV, COL, mine, setMine, myTurn, finale, ding, blip, buzzer, toggleSound, soundOn: () => soundOn, wake, confetti, qr };
 })();

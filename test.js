@@ -654,11 +654,17 @@ function timedRules() {
     assert.strictEqual(look(s, hero).word, undefined, 'zgadujacy nie widzi hasla'); assert(look(s, o).word);
     act(s, hero, { a: 'word', ok: true, n: 0 }); assert.strictEqual(s.words.length, 0, 'sam sobie nie zalicza');
     act(s, o, { a: 'word', ok: true, n: 0 }); act(s, o, { a: 'word', ok: true, n: 0 }); assert.strictEqual(s.words.length, 1, 'podwojny klik');
-    act(s, hero, { a: 'word', ok: false, n: 1 });
+    act(s, hero, { a: 'word', ok: false, n: 1 }); assert.strictEqual(s.words.length, 1, 'to samo haslo z dwoch telefonow');
+    s.lastAt = 0; act(s, hero, { a: 'word', ok: false, n: 1 }); assert.strictEqual(s.words.length, 2);
     party.expire(s); assert.strictEqual(s.pts[hero], 1);
+    assert(s.words[2].late && !s.over, 'ostatnie haslo na liscie, wynik do poprawki');
+    act(s, o, { a: 'fix', i: 2 }); assert.strictEqual(s.pts[hero], 2); act(s, o, { a: 'fix', i: 2 }); act(s, o, { a: 'fix', i: 99 }); assert.strictEqual(s.pts[hero], 1);
     act(s, hero, { a: 'next' });
   }
   assert(s.over, 'kazdy zgadywal raz');
+  s = party.start('czolko', ids, {}, { czolkoMode: 'czolo' });
+  const h = look(s, 'a').heroId; act(s, h, { a: 'go', tilt: true }); s.endAt = Date.now() + 1000;
+  act(s, h, { a: 'word', ok: true, n: 0 }); assert(s.words[0].ok && look(s, 'a').tilt, 'kiwniecie zalicza');
   // Panstwa-miasta
   s = party.start('panstwa', ids, {}, { panstwaMode: 'klasyk' }); s.letter = 'S';
   const put = (id, list) => list.forEach((v, i) => act(s, id, { a: 'draft', i, v, no: s.no, l: s.letter }));
