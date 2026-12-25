@@ -3,28 +3,19 @@
 // Karta to napis "<ranga><kolor>", np. "10H", "QS". Joker (Piotruś) to "JK".
 // Każdy gracz dostaje w widoku tylko własne karty, o reszcie zna liczbę.
 
-const crypto = require('crypto');
+const { shuffle } = require('../lib/util');
+const { GAMES, inGroup } = require('../public/games');
 
 const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
 const SUITS = ['S', 'H', 'D', 'C'];
 const ASKABLE = ['5', '6', '7', '8', '9', '10'];
-const MAX = { makao: 8, pan: 4, kent: 10, oszust: 8, duren: 6, piotrus: 8 };
-const NAMES = { makao: 'Makao', pan: 'Pan', kent: 'Kent', oszust: 'Oszust', duren: 'Dureń', piotrus: 'Piotruś' };
-const CARD_GAMES = Object.keys(MAX);
+const CARD_GAMES = inGroup('cards');
 
 const rank = (c) => c.slice(0, -1);
 const suit = (c) => c.slice(-1);
 const value = (c) => (c === 'JK' ? 99 : RANKS.indexOf(rank(c)));
 const sortHand = (h) => h.slice().sort((a, b) => value(a) - value(b) || SUITS.indexOf(suit(a)) - SUITS.indexOf(suit(b)));
 
-function shuffle(a) {
-  a = a.slice();
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = crypto.randomInt(i + 1);
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
 const deck = (ranks = RANKS) => ranks.flatMap((r) => SUITS.map((s) => r + s));
 
 // ---------- wspólne ----------
@@ -53,7 +44,8 @@ function nextWithCards(s, from) {
 }
 
 function start(kind, ids) {
-  if (ids.length > MAX[kind]) return NAMES[kind] + ': maks. ' + MAX[kind] + ' graczy.';
+  const { name, max } = GAMES[kind];
+  if (ids.length > max) return name + ': maks. ' + max + ' graczy.';
   const seats = shuffle(ids);
   const s = { kind, seats, turn: 0, hands: {}, log: [], over: false, winner: null, loser: null, moves: 0 };
   for (const id of seats) s.hands[id] = [];

@@ -8,21 +8,21 @@ Mini hubik gier imprezowych, każdy gra na swoim telefonie.
 - **Czarne historie** – jedna osoba zna rozwiązanie zagadki, reszta pyta na „tak/nie”.
 - **Kalambury** – hasło widzi tylko pokazujący, kolejka rotuje, 60 sekund od odkrycia hasła, punkty za zgadnięcie.
 - **Ranking** – jedna osoba układa ranking po cichu (może zmieniać, zatwierdza, pokazuje), reszta zgaduje.
-- **Okrągły Stół** – ukryte role (Merlin, Parsifal, Zabójca, Morgana), misje i sabotaż, 5–10 osób. Głosowanie na skład na głos.
+- **Okrągły Stół** – ukryte role (Merlin, Parsifal, Zabójca, Morgana), misje i sabotaż, 5–10 osób. Głosowanie na skład na głos, zdalnie w apce.
 - **Tajni agenci** – dwie drużyny, plansza 25 słów, kapitanowie widzą klucz. Od 4 osób.
 - **Kontakt** – tylko zasady (strona w aplikacji).
 
-Rundowe (logika w `party.js`, widok w `public/partyui.js`):
+Rundowe (logika w `games/party.js`, widok w `public/views/party.js`):
 - **Na jednej fali** – ukryty punkt na skali i jedno skojarzenie (`data/fala.json`: `[lewy, prawy]`).
 - **Milion, ale…** – milion albo 10/10 z haczykiem (`data/milion.json`: `{ "milion": [], "dycha": [] }`).
-- **Czółko** – 60 sekund zgadywania, hasła z `data/kalambury.json`.
+- **Czółko** – 60 sekund zgadywania z telefonem przy czole (kiwnięcie w dół = zgadnięte, w górę = pas), hasła z `data/kalambury.json`.
 - **Państwa-miasta** – litera, sześć kategorii (`data/panstwa.json`), STOP i wspólne sprawdzanie.
 - **Dokończ zdanie** – czerwone zdania z luką `____`, białe odpowiedzi w mianowniku (`data/zdania.json`: `{ "zdania": [], "odpowiedzi": [] }`).
 
-Karciane (logika w `cards.js`, widok w `public/cardsui.js`, każdy widzi tylko swoje karty):
+Karciane (logika w `games/cards.js`, widok w `public/views/cards.js`, każdy widzi tylko swoje karty):
 - **Makao** (do 8), **Pan** (2–4), **Kent** (4–10, w parach), **Oszust** (do 8), **Dureń** (2–6), **Piotruś** (do 8).
 
-`public/ui.js`: ikony, awatary, dźwięk, niegasnący ekran, konfetti, kod QR. Zewnętrzne pliki: `public/vendor/qrcode.js` (MIT), czcionka Bricolage Grotesque (OFL).
+Mapa kodu, spis wiadomości i lista kroków „nowa gra” są w `CLAUDE.md`. Wszystkie gry są wpisane w `public/games.js`. Zewnętrzne pliki: `public/vendor/qrcode.js` (MIT), czcionka Bricolage Grotesque (OFL).
 
 Pełne zasady każdej gry są w `public/rules.js` (przycisk „Zasady” w aplikacji).
 
@@ -32,7 +32,8 @@ Pełne zasady każdej gry są w `public/rules.js` (przycisk „Zasady” w aplik
 ```
 npm install
 npm start      # http://localhost:3000
-npm test       # test end-to-end z 5 sztucznymi graczami
+npm test       # wszystkie testy, sztuczni gracze przez prawdziwy serwer
+npm test -- makao   # tylko testy pasujące do nazwy
 ```
 
 ## Deploy na Render
@@ -44,6 +45,7 @@ Darmowy plan usypia po bezczynności, pierwsze wejście może trwać ok. pół m
 - `data/riddles.json`: `{ "riddle", "solution" }`
 - `data/kalambury.json`: `{ "cat", "w": [hasła] }`
 - `data/rankings.json`: `{ "title", "items": [5 rzeczy] }`
+- `data/agenci.json`: lista słów na planszę Tajnych agentów
 - `data/words.json`: `{ "cat", "crew", "imp", "hints": [3 skojarzenia] }`
 
 ## Języki

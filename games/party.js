@@ -3,14 +3,16 @@
 // Wspólny schemat: co rundę inna osoba jest „bohaterem” (hero), reszta odpowiada w tajemnicy.
 
 const crypto = require('crypto');
-const SCALES = require('./data/fala.json');
-const DEALS = require('./data/milion.json');
-const TEXT = require('./data/zdania.json');
-const CATS = require('./data/panstwa.json');
+const { shuffle } = require('../lib/util');
+const { GAMES, inGroup } = require('../public/games');
+const SCALES = require('../data/fala.json');
+const DEALS = require('../data/milion.json');
+const TEXT = require('../data/zdania.json');
+const CATS = require('../data/panstwa.json');
 // Czółko korzysta z haseł do kalamburów (bez powtórek między kategoriami)
-const WORDS = [...new Map(require('./data/kalambury.json').flatMap((c) => c.w.map((word) => [word, { cat: c.cat, word }]))).values()];
+const WORDS = [...new Map(require('../data/kalambury.json').flatMap((c) => c.w.map((word) => [word, { cat: c.cat, word }]))).values()];
 
-const PARTY_GAMES = ['fala', 'milion', 'zdanie', 'czolko', 'panstwa'];
+const PARTY_GAMES = inGroup('party');
 const LETTERS = [...'ABCDEFGHIJKLŁMNOPRSTUWZ'];
 const COUNT_MS = 3000; // „3, 2, 1” przed Czółkiem
 const GUESS_MS = 60000;
@@ -20,16 +22,7 @@ const ECHO_MS = 1200; // kiwnięcie i kliknięcie za to samo hasło liczą się 
 const GRACE_MS = 600; // zapas na dosłanie ostatnich liter
 const HAND = 7;
 const GOAL = 5; // tyle wygranych zdań kończy grę
-const MAX = { fala: 16, milion: 16, zdanie: 10, czolko: 16, panstwa: 10 };
 
-function shuffle(a) {
-  a = a.slice();
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = crypto.randomInt(i + 1);
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
 // losowanie bez powtórek, pamiętane w pokoju przez cały wieczór
 function draw(mem, key, list) {
   if (!mem[key] || !mem[key].length) mem[key] = shuffle(list.map((_, i) => i));
@@ -39,7 +32,7 @@ const drawWord = (mem) => draw(mem, 'czolko', WORDS); // wspólna pula Czółka 
 const gaps = (t) => Math.max(1, t.split('____').length - 1);
 
 function start(kind, ids, mem, settings) {
-  if (ids.length > MAX[kind]) return 'Ta gra jest dla najwyżej ' + MAX[kind] + ' osób.';
+  if (ids.length > GAMES[kind].max) return 'Ta gra jest dla najwyżej ' + GAMES[kind].max + ' osób.';
   const seats = shuffle(ids);
   const s = { kind, seats, mem, pl: settings.plOnly !== false, langs: {}, same: {}, mode: { milion: settings.milionMode, czolko: settings.remote ? 'reszta' : settings.czolkoMode, panstwa: settings.panstwaMode }[kind], endAt: null, heroIdx: -1, no: 0, total: null, over: false,
     pts: Object.fromEntries(seats.map((id) => [id, 0])) };
@@ -56,7 +49,7 @@ function start(kind, ids, mem, settings) {
 }
 // ktoś doszedł w trakcie partii
 function addSeat(s, id) {
-  if (s.over || s.seats.includes(id) || s.seats.length >= MAX[s.kind]) return;
+  if (s.over || s.seats.includes(id) || s.seats.length >= GAMES[s.kind].max) return;
   s.seats.push(id);
   s.pts[id] = 0;
   if (s.each) s.total += s.each;
