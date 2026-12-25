@@ -14,8 +14,16 @@ const TYPES = { lata: ['rok', 'zakres', 'dekada', 'przed', 'starsza'], kto: ['wy
 TYPES.mix = [...TYPES.lata, ...TYPES.kto];
 // Bingo jak w Hitsterze: każdy ma planszę 5×5 w pięciu kolorach, koło losuje kolor (czyli pytanie),
 // a za dobrą odpowiedź zakreśla się pole w tym kolorze. Wygrywa pierwsza linia z pięciu.
-const COLORS = [{ type: 'przed' }, { type: 'zakres', range: 4 }, { type: 'zakres', range: 2 }, { type: 'wykonawca' }, { type: 'tytul' }];
-const PIVOT = { mix: 2000, stare: 1980, srednie: 2000, nowe: 2018 }; // „przed czy po” którym rokiem
+// Pierwszy kolor to pytanie 50/50, raz takie, raz takie.
+const COLORS = [{ types: ['przed', 'przed', 'starsza'] }, { types: ['przod'] }, { types: ['zakres'] }, { types: ['wykonawca'] }, { types: ['tytul'] }];
+const AHEAD = 4; // „rok +4”: piosenka wyszła w podanym roku albo do 4 lat później
+// „przed czy po”: taki rok, żeby z wybranych piosenek mniej więcej połowa była wcześniej
+function pivot(songs) {
+  const share = (y) => Math.abs(songs.filter((x) => x[2] < y).length / songs.length - 0.5);
+  const years = [...new Set(songs.map((x) => x[2]))];
+  const best = Math.min(...years.map(share));
+  return pick(years.filter((y) => share(y) <= Math.max(best, 0.1)));
+}
 const LINES = [];
 for (let i = 0; i < 5; i++) LINES.push([0, 1, 2, 3, 4].map((k) => i * 5 + k), [0, 1, 2, 3, 4].map((k) => k * 5 + i));
 LINES.push([0, 6, 12, 18, 24], [4, 8, 12, 16, 20]);
@@ -104,7 +112,7 @@ function setup(s, settings) {
   s.mode = settings.nutaMode === 'bingo' || TYPES[settings.nutaMode] ? settings.nutaMode : 'mix';
   s.total = s.mode === 'bingo' ? null : ROUNDS; // bingo trwa, aż ktoś ułoży linię
   if (s.mode === 'bingo') {
-    s.pivot = PIVOT[settings.nutaEra] || PIVOT.mix; s.boards = {}; s.marks = {}; s.winners = [];
+    s.colors = []; s.boards = {}; s.marks = {}; s.winners = [];
     s.seats.forEach((id) => join(s, id));
   }
   s.songs = songsFor(settings);
@@ -115,7 +123,10 @@ function setup(s, settings) {
 }
 function newRound(s) {
   let type;
-  if (s.mode === 'bingo') { s.color = crypto.randomInt(COLORS.length); s.placed = {}; type = COLORS[s.color].type; }
+  if (s.mode === 'bingo') { // kolory z worka, po dwa każdego, żeby żaden nie wypadał za często ani za rzadko
+    if (!s.colors.length) s.colors = COLORS.flatMap((c, i) => [i, i]);
+    s.color = s.colors.splice(crypto.randomInt(s.colors.length), 1)[0]; s.placed = {}; type = pick(COLORS[s.color].types);
+  }
   else {
     if (!s.bag.length) s.bag = TYPES[s.mode].slice();
     type = s.bag.splice(crypto.randomInt(s.bag.length), 1)[0];
@@ -138,8 +149,8 @@ function ready(s, song, hit) {
     q.year = crypto.randomInt(2) && song.year + d <= THIS_YEAR() ? song.year + d : min;
   }
   if (s.mode === 'bingo') {
-    if (q.type === 'zakres') q.range = COLORS[s.color].range;
-    if (q.type === 'przed') q.year = s.pivot;
+    if (q.type === 'zakres') q.range = 2;
+    if (q.type === 'przed') q.year = pivot(s.songs);
   }
   if (q.type === 'starsza') {
     const other = (gap) => s.songs.filter((x) => { const n = Math.abs(x[2] - song.year); return n >= 1 && n <= gap; });
@@ -166,6 +177,7 @@ function truth(s) {
 function score(s, v) {
   const { type } = s.q;
   if (isText(type)) return sameText(type, v, s.song) ? 2 : 0;
+  if (type === 'przod') return s.song.year >= v && s.song.year - v <= AHEAD ? 1 : 0;
   const d = Math.abs(v - truth(s));
   if (type === 'rok') return d === 0 ? 4 : d === 1 ? 2 : 0;
   if (type === 'zakres') return d === 0 ? 3 : d <= s.q.range ? 2 : 0;
@@ -237,4 +249,4 @@ function view(s, me, out, win) {
   if (shown) { out.song = s.song; out.all = s.ans; if (s.thanYear && s.q.type === 'starsza') out.thanYear = s.thanYear; }
 }
 
-module.exports = { setup, newRound, settle, action, view, score, choose, sameText, songsFor, SONGS, TYPES, POOLS, ERAS, STYLES, COLORS, join, hasLine };
+module.exports = { setup, newRound, settle, action, view, score, choose, sameText, songsFor, SONGS, TYPES, POOLS, ERAS, STYLES, COLORS, pivot, join, hasLine };

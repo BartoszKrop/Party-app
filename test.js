@@ -658,10 +658,10 @@ function partyRules() {
     const nuta = require('./nuta');
     const b = party.start('nuta', ['a', 'b'], {}, { nutaMode: 'bingo' });
     assert([0, 1, 2, 3, 4].every((c) => b.boards.a.filter((x) => x === c).length === 5), 'po piec pol w kolorze');
-    const live = new Set(['a', 'b']); const color = b.color; const type = nuta.COLORS[color].type;
+    const live = new Set(['a', 'b']); const color = b.color; const type = nuta.COLORS[color].types[0];
     Object.assign(b, { stage: 'answer', played: true, q: { type, year: 2000, range: 4 }, song: { artist: 'Abba', title: 'Waterloo', year: 1974 } });
-    const good = { przed: 0, zakres: 1976, wykonawca: 'abba', tytul: 'waterloo' }[type];
-    const bad = { przed: 1, zakres: 1990, wykonawca: 'xyz', tytul: 'xyz' }[type];
+    const good = { przed: 0, przod: 1971, zakres: 1976, wykonawca: 'abba', tytul: 'waterloo' }[type];
+    const bad = { przed: 1, przod: 1975, zakres: 1990, wykonawca: 'xyz', tytul: 'xyz' }[type];
     nuta.action(b, 'a', true, { a: 'ans', v: good }, live, () => {});
     nuta.action(b, 'b', false, { a: 'ans', v: bad }, live, () => {});
     assert(b.stage === 'reveal' && b.pts.a === 1 && b.pts.b === 0, 'pole za dobra odpowiedz');
@@ -673,6 +673,20 @@ function partyRules() {
     [0, 1, 2, 3, 4].forEach((i) => { b.marks.a[i] = true; });
     nuta.action(b, 'a', true, { a: 'next' }, live, () => assert.fail('po linii koniec'));
     assert(b.over && b.winners.join() === 'a', 'wygrywa linia');
+  }
+
+  // bingo: rok +4 tylko w przód, a „przed czy po” dzieli piosenki mniej więcej na pół
+  {
+    const nuta = require('./nuta');
+    const at = (v) => nuta.score({ q: { type: 'przod' }, song: { year: 1984 } }, v);
+    assert.deepStrictEqual([at(1979), at(1980), at(1984), at(1985)], [0, 1, 1, 0]);
+    for (const nutaEra of ['mix', 'stare', 'srednie', 'nowe']) {
+      const songs = nuta.songsFor({ nutaEra });
+      for (let i = 0; i < 20; i++) {
+        const y = nuta.pivot(songs); const share = songs.filter((x) => x[2] < y).length / songs.length;
+        assert(share > 0.35 && share < 0.65, nutaEra + ': ' + y + ' dzieli ' + share);
+      }
+    }
   }
 
   // zdanie: autorzy tajni do wyboru
