@@ -2,6 +2,7 @@
 // Teksty aplikacji: [polski, angielski, niemiecki]. Klucz to dokładnie to, co widać po polsku (jeden kawałek między znacznikami),
 // {} to imię, liczba, karta albo treść gry. Czego tu nie ma, zostaje po polsku.
 window.DICT = [
+  // ---------- nazwy, opisy i hasła gier (z games.js), role Wilkołaka ----------
   ["Gierki imprezowe", "Party Games", "Partyspiele"],
   ["Gierki", "Party", "Party-"],
   ["imprezowe", "Games", "Spiele"],
@@ -81,6 +82,7 @@ window.DICT = [
   ["Atak, obrona i atut", "Attack, defence and trumps", "Angriff, Abwehr und Trumpf"],
   ["Nie zostań z Piotrusiem", "Don’t get stuck with the Old Maid", "Behalte nicht den Schwarzen Peter"],
   ["Kontakt", "Contact", "Kontakt"],
+  // ---------- hub i dołączanie ----------
   ["Każdy gra na swoim telefonie.", "Everyone plays on their own phone.", "Alle spielen auf dem eigenen Handy."],
   ["Mam kod, dołączam", "I have a code, join", "Ich habe einen Code"],
   ["Ile was jest?", "How many of you are there?", "Wie viele seid ihr?"],
@@ -100,6 +102,7 @@ window.DICT = [
   ["Wpisz imię i kod z telefonu gospodarza.", "Enter your name and the code from the host’s phone.", "Gib deinen Namen und den Code vom Handy des Gastgebers ein."],
   ["Kolor {}", "Colour {}", "Farbe {}"],
   ["Stwórz pokój", "Create a room", "Raum erstellen"],
+  // ---------- nagłówek pokoju, zasady, powrót gracza ----------
   ["Zasady krok po kroku", "Rules step by step", "Regeln Schritt für Schritt"],
   ["Rozumiem, wracam", "Got it, back", "Verstanden, zurück"],
   ["Jak grać? Pełne zasady", "How to play? Full rules", "Wie geht das? Alle Regeln"],
@@ -116,6 +119,7 @@ window.DICT = [
   ["Nie", "No", "Nein"],
   ["Tak", "Yes", "Ja"],
   ["Wpuść", "Let in", "Reinlassen"],
+  // ---------- wyniki wieczoru, lista graczy ----------
   ["Wyniki wieczoru", "Tonight’s scores", "Ergebnisse des Abends"],
   ["{} pkt", "{} pts", "{} Pkt."],
   ["(ty)", "(you)", "(du)"],
@@ -123,6 +127,7 @@ window.DICT = [
   ["IMPOSTOR", "IMPOSTOR", "IMPOSTOR"],
   ["gotowy", "ready", "bereit"],
   ["zagłosował", "voted", "abgestimmt"],
+  // ---------- lobby: tryb zdalny i ustawienia gier ----------
   ["Jest was {}, ta gra działa najlepiej od {} osób.", "There are {} of you; this game works best with {} or more.", "Ihr seid {}, dieses Spiel klappt am besten ab {} Personen."],
   ["Jest was {}, a ta gra jest dla najwyżej {} osób.", "There are {} of you, but this game is for {} players at most.", "Ihr seid {}, aber dieses Spiel ist für höchstens {} Personen."],
   ["Hasło widzą tylko inni, na swoich telefonach.", "Only the others see the word, on their phones.", "Nur die anderen sehen den Begriff, auf ihren Handys."],
@@ -160,8 +165,8 @@ window.DICT = [
   ["Lekarz (od 6 graczy)", "Doctor (6+ players)", "Arzt (ab 6 Spielern)"],
   ["Czy impostor wie, że jest impostorem?", "Does the impostor know they are the impostor?", "Weiß der Impostor, dass er Impostor ist?"],
   ["Potrzeba min. {} graczy.", "You need at least {} players.", "Ihr braucht mindestens {} Spieler."],
-  ["Wilkołak wymaga min. {} graczy.", "Werewolf needs at least {} players.", "Werwolf braucht mindestens {} Spieler."],
   ["Gracie zdalnie: połączcie się rozmową grupową.", "You’re playing remotely: start a group call.", "Ihr spielt aus der Ferne: Startet einen Gruppenanruf."],
+  // ---------- Impostor ----------
   ["Twoja karta", "Your card", "Deine Karte"],
   ["Dotknij, żeby zobaczyć", "Tap to reveal", "Zum Ansehen tippen"],
   ["Upewnij się, że nikt nie patrzy", "Make sure nobody is looking", "Pass auf, dass niemand zuschaut"],
@@ -213,6 +218,7 @@ window.DICT = [
   ["Czekamy na decyzję gospodarza…", "Waiting for the host’s decision…", "Warten auf den Gastgeber…"],
   ["Czekamy na gospodarza…", "Waiting for the host…", "Warten auf den Gastgeber…"],
   ["Czekamy…", "Waiting…", "Warten…"],
+  // ---------- Wilkołak ----------
   ["Twoja rola", "Your role", "Deine Rolle"],
   ["Twoja wataha:", "Your pack:", "Dein Rudel:"],
   ["Wybory wilków:", "The wolves’ picks:", "Wahl der Wölfe:"],
@@ -254,6 +260,7 @@ window.DICT = [
   ["Wilkołaki wygrywają!", "The werewolves win!", "Die Werwölfe gewinnen!"],
   ["Wioska wygrywa!", "The village wins!", "Das Dorf gewinnt!"],
   ["Role", "Roles", "Rollen"],
+  // ---------- przyciski i wyniki wspólne dla gier ----------
   ["Następna gra", "Next game", "Nächstes Spiel"],
   ["Jeszcze raz", "Play again", "Noch einmal"],
   ["Dalej: następna runda", "Next round", "Weiter: nächste Runde"],
@@ -261,6 +268,7 @@ window.DICT = [
   ["Wygrywają:", "Winners:", "Es gewinnen:"],
   ["Wygrywa:", "Winner:", "Es gewinnt:"],
   ["Koniec gry!", "Game over!", "Spiel vorbei!"],
+  // ---------- Czarne historie ----------
   ["Zagadka", "Mystery", "Rätsel"],
   ["Rozwiązanie", "Solution", "Lösung"],
   ["Rozwiązanie zna:", "The solution is known by:", "Die Lösung kennt:"],
@@ -269,6 +277,7 @@ window.DICT = [
   ["Zadawajcie mu pytania na „tak/nie”.", "Ask them yes/no questions.", "Stellt Ja/Nein-Fragen."],
   ["Znam tę zagadkę, dajcie inną", "I know this one, give us another", "Das kenne ich, bitte ein anderes"],
   ["Pokaż rozwiązanie wszystkim", "Show everyone the solution", "Lösung allen zeigen"],
+  // ---------- Kalambury ----------
   ["Teraz pokazuje", "Now performing", "Jetzt stellt dar"],
   ["Hasło", "Word", "Begriff"],
   ["Punkt dla:", "Point for:", "Punkt für:"],
@@ -281,6 +290,7 @@ window.DICT = [
   ["Twoje hasło", "Your word", "Dein Begriff"],
   ["Pokazuj bez mówienia.", "Act it out without speaking.", "Stell es dar, ohne zu sprechen."],
   ["Nikt nie zgadł, pokaż hasło", "Nobody got it, show the word", "Niemand hat es erraten, Begriff zeigen"],
+  // ---------- Ranking ----------
   ["Grupa trafiła miejsc:", "Positions the group got right:", "Richtige Plätze der Gruppe:"],
   ["Ranking {}", "Ranking by {}", "Ranking von {}"],
   ["wasz typ:", "your guess:", "euer Tipp:"],
@@ -298,6 +308,7 @@ window.DICT = [
   ["Elementy do ułożenia (w losowej kolejności)", "Items to rank (in random order)", "Zu sortieren (zufällige Reihenfolge)"],
   ["Ustalcie razem na głos, jak według was go ułożył(a).", "Agree out loud how you think they ranked it.", "Einigt euch laut, wie das Ranking wohl aussieht."],
   ["Czyj ranking", "Whose ranking", "Wessen Ranking"],
+  // ---------- Okrągły Stół ----------
   ["Merlin", "Merlin", "Merlin"],
   ["Znasz złych. Pomagaj tak, żeby zabójca cię nie rozpoznał.", "You know who is evil. Help without letting the assassin recognise you.", "Du kennst die Bösen. Hilf so, dass der Attentäter dich nicht erkennt."],
   ["Źli", "Evil", "Die Bösen"],
@@ -346,6 +357,7 @@ window.DICT = [
   ["Ostatnia misja: udana (sabotaży: {})", "Last quest: succeeded (sabotages: {})", "Letzte Mission: geschafft (Sabotagen: {})"],
   ["Ostatnia misja: nieudana (sabotaży: {})", "Last quest: failed (sabotages: {})", "Letzte Mission: gescheitert (Sabotagen: {})"],
   ["Ta misja pada dopiero przy {} sabotażach.", "This quest only fails with {} sabotages.", "Diese Mission scheitert erst bei {} Sabotagen."],
+  // ---------- Tajni agenci ----------
   ["Czerwoni", "Red", "Rot"],
   ["Niebiescy", "Blue", "Blau"],
   ["Czerwoni wygrywają!", "Red wins!", "Rot gewinnt!"],
@@ -373,6 +385,7 @@ window.DICT = [
   ["Jesteś kapitanem ⭐. Ramki pokazują kolory, ⬛ to zamachowiec. Nie pokazuj ekranu.", "You are the captain ⭐. The frames show colours, ⬛ is the assassin. Don’t show your screen.", "Du bist Kapitän ⭐. Die Rahmen zeigen die Farben, ⬛ ist der Attentäter. Zeig deinen Bildschirm nicht."],
   ["Kończymy zgadywanie", "Stop guessing", "Raten beenden"],
   ["Wybierz słowo", "Choose a word", "Wähle ein Wort"],
+  // ---------- krótkie komunikaty i pytania „na pewno?” ----------
   ["Dołącz do pokoju", "Join room", "Komm in den Raum"],
   ["Wpisz imię.", "Enter your name.", "Gib deinen Namen ein."],
   ["Kod ma 4 litery.", "The code has 4 letters.", "Der Code hat 4 Buchstaben."],
@@ -385,6 +398,7 @@ window.DICT = [
   ["Przejść dalej bez czekania na resztę?", "Move on without waiting for the rest?", "Weiter, ohne auf den Rest zu warten?"],
   ["Zakończyć głosowanie bez reszty głosów?", "End voting without the remaining votes?", "Abstimmung ohne die restlichen Stimmen beenden?"],
   ["Czas!", "Time!", "Zeit!"],
+  // ---------- gry rundowe: wspólne ----------
   ["Podpowiada", "Gives the clue", "Gibt den Hinweis"],
   ["Wybiera", "Chooses", "Wählt"],
   ["Wybiera:", "Choosing:", "Es wählt:"],
@@ -394,6 +408,7 @@ window.DICT = [
   ["gotowe:", "ready:", "fertig:"],
   ["Pokaż wyniki", "Show results", "Ergebnisse zeigen"],
   ["Zaraz następna runda…", "Next round coming up…", "Gleich kommt die nächste Runde…"],
+  // ---------- Na jednej fali ----------
   ["Środek to 4 pkt, dalej 3 i 2.", "The centre is worth 4 pts, then 3 and 2.", "Die Mitte zählt 4 Punkte, dann 3 und 2."],
   ["Podpowiadający dostaje średnią.", "The clue giver gets the average.", "Wer den Hinweis gibt, bekommt den Durchschnitt."],
   ["Tylko ty widzisz kolorowe pole. Powiedz na głos", "Only you can see the coloured area. Say out loud", "Nur du siehst das farbige Feld. Nenne laut"],
@@ -404,6 +419,7 @@ window.DICT = [
   ["Tu celuję", "I’m aiming here", "Hier ziele ich"],
   ["Przeciągnij wskazówkę tam, gdzie według ciebie leży.", "Drag the needle to where you think it belongs.", "Zieh den Zeiger dorthin, wo sie deiner Meinung nach liegt."],
   ["Zapisane.", "Saved.", "Gespeichert."],
+  // ---------- Milion, ale… ----------
   ["Dostajesz 1 000 000 zł, ale…", "You get a million, but…", "Du bekommst eine Million, aber…"],
   ["Ta osoba jest 10/10, ale…", "This person is a 10/10, but…", "Diese Person ist 10/10, aber…"],
   ["Biorę!", "I’ll take it!", "Nehme ich!"],
@@ -418,6 +434,7 @@ window.DICT = [
   ["Nie weźmie", "No, won’t", "Nimmt nicht an"],
   ["Możesz zmienić, dopóki inni wybierają.", "You can change it while others are choosing.", "Du kannst noch ändern, solange andere wählen."],
   ["Inna karta", "Another card", "Andere Karte"],
+  // ---------- Dokończ zdanie ----------
   ["Jesteś sędzią. Przeczytaj zdanie na głos i poczekaj na białe karty.", "You are the judge. Read the sentence out loud and wait for the white cards.", "Du bist Richter. Lies den Satz laut vor und warte auf die weißen Karten."],
   ["Inne zdanie", "Another sentence", "Anderer Satz"],
   ["Karta oddana. Czekamy na resztę.", "Card submitted. Waiting for the rest.", "Karte abgegeben. Warten auf den Rest."],
@@ -432,6 +449,7 @@ window.DICT = [
   ["Jedna odpowiedź jest losowa, od nikogo.", "One answer is random and belongs to nobody.", "Eine Antwort ist zufällig und von niemandem."],
   ["Nie zdradzaj, która karta jest twoja.", "Don’t reveal which card is yours.", "Verrate nicht, welche Karte deine ist."],
   ["Ta wygrywa", "This one wins", "Die gewinnt"],
+  // ---------- Czółko ----------
   ["Telefon", "Phone to", "Handy an"],
   ["do czoła", "forehead", "die Stirn"],
   ["Poziomo, ekranem do reszty. Odliczanie ruszy samo.", "Sideways, screen facing the others. The countdown starts by itself.", "Quer, Bildschirm zu den anderen. Der Countdown startet von selbst."],
@@ -463,6 +481,7 @@ window.DICT = [
   ["Zakończ wcześniej", "End early", "Früher beenden"],
   ["{} zalicza hasła, kiwając telefonem. Przyciski są na zapas.", "{} scores words by tilting the phone. The buttons are just a backup.", "{} wertet durch Kippen des Handys. Die Knöpfe sind nur zur Reserve."],
   ["Na cały ekran", "Full screen", "Vollbild"],
+  // ---------- Państwa-miasta ----------
   ["Kończymy pisanie teraz", "Stop writing now", "Schreiben jetzt beenden"],
   ["Inna litera", "Another letter", "Anderer Buchstabe"],
   ["Gotowe. Możesz jeszcze poprawiać, dopóki leci czas.", "Done. You can still make changes while the clock is running.", "Fertig. Du kannst noch ändern, solange die Zeit läuft."],
@@ -482,6 +501,7 @@ window.DICT = [
   ["Odpowiedź odpada, gdy nie uzna jej ponad połowa pozostałych.", "An answer is out if more than half of the others reject it.", "Eine Antwort fällt weg, wenn mehr als die Hälfte der anderen sie ablehnt."],
   ["Dotknij jeszcze raz", "Tap again", "Noch einmal tippen"],
   ["Wymienić wszystkie białe karty? Można to zrobić raz na grę.", "Swap all white cards? You can do this once per game.", "Alle weißen Karten tauschen? Das geht nur einmal pro Spiel."],
+  // ---------- karcianki: wspólne ----------
   ["{} wygrywa!", "{} wins!", "{} gewinnt!"],
   ["{} zostaje Panem!", "{} becomes the Pan!", "{} wird Pan!"],
   ["{} zostaje durniem!", "{} is the fool!", "{} ist der Durak!"],
@@ -492,6 +512,7 @@ window.DICT = [
   ["Twoje karty ({})", "Your cards ({})", "Deine Karten ({})"],
   ["Twoje karty", "Your cards", "Deine Karten"],
   ["Nie masz już kart", "You have no cards left", "Du hast keine Karten mehr"],
+  // ---------- Makao ----------
   ["Do wzięcia:", "To draw:", "Zu ziehen:"],
   ["(albo przebij: 2, 3 lub król ♥/♠ w tym samym kolorze, albo taka sama wartość)", "(or counter: 2, 3 or king ♥/♠ of the same suit, or the same rank)", "(oder kontern: 2, 3 oder König ♥/♠ in derselben Farbe, oder gleicher Wert)"],
   ["Czekanie:", "Turns to skip:", "Aussetzen:"],
@@ -510,8 +531,10 @@ window.DICT = [
   ["Biorę {}", "Take {}", "{} nehmen"],
   ["Czekam", "Skip my turn", "Aussetzen"],
   ["Dobieram kartę", "Draw a card", "Karte ziehen"],
+  // ---------- Pan ----------
   ["stos:", "pile:", "Stapel:"],
   ["Stos pusty. Zaczyna 9♥.", "The pile is empty. 9♥ starts.", "Der Stapel ist leer. 9♥ beginnt."],
+  // ---------- Oszust (i wspólne ze stosem) ----------
   ["Dobierz trzecią albo zostaw jedną", "Add a third or keep just one", "Dritte dazu oder nur eine"],
   ["Biorę {} ze stosu", "Take {} from the pile", "{} vom Stapel nehmen"],
   ["{} sprawdza: {} zgłosił(a) {}", "{} calls it: {} claimed {}", "{} prüft: {} hat {} angesagt"],
@@ -531,6 +554,7 @@ window.DICT = [
   ["Wybierz 1–4 karty, potem wartość", "Choose 1–4 cards, then a rank", "Wähle 1–4 Karten, dann den Wert"],
   ["Jako co je kładziesz?", "What do you claim they are?", "Als was legst du sie?"],
   ["Najpierw wybierz 1–4 karty", "First choose 1–4 cards", "Wähle zuerst 1–4 Karten"],
+  // ---------- Dureń ----------
   ["Bronisz się!", "You’re defending!", "Du verteidigst!"],
   ["Atakujesz!", "You’re attacking!", "Du greifst an!"],
   ["Atakuje:", "Attacking:", "Es greift an:"],
@@ -548,6 +572,7 @@ window.DICT = [
   ["Atakuję", "Attack", "Angreifen"],
   ["Możesz dołożyć kartę", "You can add a card", "Du kannst nachlegen"],
   ["Nie dokładam", "I’m not adding", "Ich lege nicht nach"],
+  // ---------- Kent ----------
   ["Pary", "Pairs", "Paare"],
   ["Umówcie się w parze", "In your pair, agree", "Vereinbart zu zweit"],
   ["po cichu na tajny znak", "quietly on a secret signal", "leise ein Geheimzeichen"],
@@ -573,6 +598,7 @@ window.DICT = [
   ["KONTRA!", "KONTRA!", "KONTRA!"],
   ["Mają:", "They have it:", "Sie haben es:"],
   ["Wymień karty na stole (gdy ktoś się zawiesił)", "Replace the table cards (if someone is stuck)", "Tischkarten austauschen (wenn jemand hängt)"],
+  // ---------- Piotruś ----------
   ["Wyciągnięta karta", "Card drawn", "Gezogene Karte"],
   ["Para! Odłożona.", "A pair! Set aside.", "Ein Paar! Abgelegt."],
   ["Ups… masz Piotrusia. Zachowaj kamienną twarz!", "Oops… you’ve got the Old Maid. Keep a poker face!", "Ups… du hast den Schwarzen Peter. Behalte ein Pokerface!"],
@@ -580,9 +606,11 @@ window.DICT = [
   ["Wyciągnij kartę od:", "Draw a card from:", "Zieh eine Karte von:"],
   ["Karta {}", "Card {}", "Karte {}"],
   ["{} ciągnie od:", "{} is drawing from:", "{} zieht von:"],
+  // ---------- karcianki: pytania gospodarza ----------
   ["Wymienić karty na stole?", "Replace the cards on the table?", "Karten auf dem Tisch austauschen?"],
   ["Pominąć turę tego gracza?", "Skip this player’s turn?", "Zug dieses Spielers überspringen?"],
   ["Kod QR do pokoju", "QR code for the room", "QR-Code zum Raum"],
+  // ---------- komunikaty serwera: Okrągły Stół, Tajni agenci ----------
   ["Okrągły Stół: maks. 10 graczy.", "Round Table: 10 players at most.", "Tafelrunde: höchstens 10 Spieler."],
   ["Pięć odrzuconych składów z rzędu.", "Five teams rejected in a row.", "Fünf abgelehnte Teams in Folge."],
   ["Trzy sabotowane misje.", "Three sabotaged quests.", "Drei sabotierte Missionen."],
@@ -594,6 +622,7 @@ window.DICT = [
   ["Wybierz liczbę od 1 do 9.", "Choose a number from 1 to 9.", "Wähle eine Zahl von 1 bis 9."],
   ["Trafiony zamachowiec.", "The assassin was hit.", "Der Attentäter wurde aufgedeckt."],
   ["Wszyscy agenci odnalezieni.", "All agents found.", "Alle Agenten gefunden."],
+  // ---------- komunikaty serwera: pokój, narrator, Wilkołak, rundowe ----------
   ["Nie udało się utworzyć pokoju.", "Couldn’t create the room.", "Der Raum konnte nicht erstellt werden."],
   ["Nie ma takiego pokoju.", "There is no such room.", "Diesen Raum gibt es nicht."],
   ["Ktoś o tym imieniu już jest w pokoju.", "Someone with this name is already in the room.", "Jemand mit diesem Namen ist schon im Raum."],
@@ -608,6 +637,7 @@ window.DICT = [
   ["STOP dopiero, gdy wypełnisz wszystkie pola.", "STOP only works once you’ve filled in every field.", "STOPP geht erst, wenn du alle Felder ausgefüllt hast."],
   ["Wybierz karty: {}.", "Choose cards: {}.", "Wähle Karten: {}."],
   ["maks. {} graczy.", "{} players at most.", "höchstens {} Spieler."],
+  // ---------- komunikaty serwera i dziennik ruchów: karcianki ----------
   ["czeka kolejkę", "skips a turn", "setzt aus"],
   ["mówi: MAKAO!", "says: MAKAO!", "sagt: MAKAO!"],
   ["nie powiedział(a) „Makao” i bierze 5 kart", "didn’t say “Makao” and takes 5 cards", "hat nicht „Makao“ gesagt und nimmt 5 Karten"],

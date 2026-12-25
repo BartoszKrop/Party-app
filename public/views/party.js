@@ -1,7 +1,7 @@
 'use strict';
-// Widok gier rundowych: Na jednej fali, Milion ale…, Dokończ zdanie, Czółko, Państwa-miasta.
+// Widok gier rundowych: Na jednej fali, Milion ale…, Dokończ zdanie, Czółko, Państwa-miasta. Serwer: games/party.js.
 (function () {
-  const L = window.I18N;
+  const L = window.I18N; const A = window.App;
   let key = ''; let since = 0;
   let dial = 50; let dragging = false; let sel = []; let pick = -1;
   let draft = []; let sent = {}; // Państwa-miasta: co wpisuję i co już dotarło na serwer
@@ -12,7 +12,8 @@
     return age < 600 ? { cls, st: `style="animation-delay:${-age}ms"` } : { cls: '', st: '' };
   };
 
-  function html(x) {
+  const html = (x) => A.header() + page(x) + A.footer(null);
+  function page(x) {
     ctx = x;
     const { s, me, esc, nameOf, ava } = x;
     const k = x.round + ':' + s.no + ':' + s.stage + ':' + (s.text || (s.scale ? s.scale.join() : s.letter || ''));
@@ -352,5 +353,6 @@
     const a = document.activeElement; const s = state && state.phase === 'show' && state.s;
     return !!(a && a.dataset && a.dataset.pm !== undefined && s && s.kind === 'panstwa' && s.stage === 'answer' && a.dataset.no === s.no + s.letter);
   }
-  window.PartyUI = { html, bind, busy, tick };
+  const todo = (s) => s.todo;
+  window.VIEWS.party = { html, bind, busy, tick, todo };
 })();

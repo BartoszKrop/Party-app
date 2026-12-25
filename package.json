@@ -1,7 +1,7 @@
 {
   "name": "party-app",
   "version": "1.0.0",
-  "description": "Mini hubik gier imprezowych: Impostor (pytania), Impostor (slowa), Kontakt",
+  "description": "Gierki imprezowe: hub gier na imprezę, każdy gra na swoim telefonie",
   "main": "server.js",
   "scripts": { "start": "node server.js", "test": "node test.js" },
   "dependencies": { "ws": "^8.18.0" },

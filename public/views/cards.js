@@ -1,6 +1,7 @@
 'use strict';
-// Widok gier karcianych. Serwer przysyła tylko własne karty.
+// Widok gier karcianych. Serwer (games/cards.js) przysyła tylko własne karty.
 (function () {
+  const A = window.App;
   const SYM = { S: '♠', H: '♥', D: '♦', C: '♣' };
   const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
   const rank = (c) => c.slice(0, -1);
@@ -35,12 +36,11 @@
   const backs = (n) => `<span class="stack"><span class="pc bk"></span><em>${n}</em></span>`;
 
   function html(x) {
-    const { s } = x;
     if (selRound !== x.round) { sel = []; take = null; selRound = x.round; born = {}; }
     touched = {}; fresh = 0;
     const out = page(x);
     born = touched;
-    return out;
+    return A.header() + out + A.footer(null);
   }
   function page(x) {
     const { s, me, esc, nameOf } = x;
@@ -249,5 +249,6 @@
     });
   }
 
-  window.CardsUI = { html, bind };
+  const todo = (s, me) => !s.over && s.turnId === me;
+  window.VIEWS.cards = { html, bind, todo };
 })();
