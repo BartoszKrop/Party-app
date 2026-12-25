@@ -6,9 +6,9 @@ const crypto = require('crypto');
 const nuta = require('./nuta');
 const SCALES = require('./data/fala.json');
 const DEALS = require('./data/milion.json');
-const TEXT = require('./data/zdania.json');
-const CAH = require('./data/cah.json'); // oficjalna talia Cards Against Humanity (CC BY-NC-SA 4.0), po angielsku
-const cardsOf = (s) => (s.deckName === 'cah' ? CAH : TEXT);
+// Cards Against Humanity po polsku i po angielsku (CC BY-NC-SA 4.0), bez tłumaczenia w telefonie
+const DECKS = { pl: require('./data/cah-pl.json'), en: require('./data/cah.json') };
+const cardsOf = (s) => DECKS[s.deckName];
 const CATS = require('./data/panstwa.json');
 // Czółko korzysta z haseł do kalamburów (bez powtórek między kategoriami)
 const WORDS = [...new Map(require('./data/kalambury.json').flatMap((c) => c.w.map((word) => [word, { cat: c.cat, word }]))).values()];
@@ -47,7 +47,7 @@ function start(kind, ids, mem, settings) {
   const s = { kind, seats, mem, pl: settings.plOnly !== false, langs: {}, same: {}, mode: { milion: settings.milionMode, czolko: settings.remote ? 'reszta' : settings.czolkoMode, panstwa: settings.panstwaMode }[kind], endAt: null, heroIdx: -1, no: 0, total: null, over: false,
     pts: Object.fromEntries(seats.map((id) => [id, 0])) };
   if (kind === 'zdanie') {
-    s.deckName = settings.zdanieDeck; s.deck = shuffle(cardsOf(s).odpowiedzi); s.discard = []; s.swapped = [];
+    s.deckName = DECKS[settings.zdanieDeck] ? settings.zdanieDeck : 'pl'; s.deck = shuffle(cardsOf(s).odpowiedzi); s.discard = []; s.swapped = [];
     s.hands = Object.fromEntries(seats.map((id) => [id, []]));
   } else if (kind === 'panstwa') s.total = 5;
   else if (kind === 'nuta') { const err = nuta.setup(s, settings); if (err) return err; }
@@ -86,7 +86,7 @@ function newCard(s) {
     s.cats = CATS[s.mode] || CATS.klasyk;
     s.texts = {}; s.fin = []; s.bad = {}; s.same = {}; s.endAt = Date.now() + LIMIT_MS + GRACE_MS;
   } else {
-    s.text = draw(s.mem, s.deckName === 'cah' ? 'cah' : 'zdania', cardsOf(s).zdania);
+    s.text = draw(s.mem, 'zdania-' + s.deckName, cardsOf(s).zdania);
     s.need = gaps(s.text);
   }
 }
@@ -352,7 +352,7 @@ function view(s, me, out) {
     if (shown) out.all = s.ans;
   } else {
     out.text = s.text;
-    out.en = s.deckName === 'cah'; // karty po angielsku: telefon ich nie tłumaczy
+    out.raw = true; // oficjalne karty: telefon ich nie tłumaczy
     out.hand = s.hands[me] || [];
     out.canSwap = !s.swapped.includes(me) && !s.ans[me] && s.stage === 'answer';
     // autorzy odpowiedzi są tajni aż do wyboru

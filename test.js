@@ -647,10 +647,12 @@ function partyRules() {
   }
   // talia Cards Against Humanity: biale i czerwone z cah.json
   {
-    const cah = require('./data/cah.json');
-    const c = party.start('zdanie', ['a', 'b', 'c'], {}, { zdanieDeck: 'cah' });
+    for (const [deck, file] of [['pl', 'cah-pl'], ['en', 'cah']]) {
+    const cah = require(`./data/${file}.json`);
+    const c = party.start('zdanie', ['a', 'b', 'c'], {}, { zdanieDeck: deck });
     assert(cah.zdania.includes(c.text) && c.need === c.text.split('____').length - 1, 'zdanie z talii CAH');
     assert(Object.values(c.hands).flat().every((x) => cah.odpowiedzi.includes(x)), 'karty z talii CAH');
+    }
   }
 
   // bingo: plansze, zakreślanie i wygrana linia
@@ -715,7 +717,7 @@ function partyRules() {
       if (kind === 'zdanie') {
         const c = Object.values(x.hands).flat().concat(x.deck, x.discard);
         assert.strictEqual(new Set(c).size, c.length, 'karty sie nie dubluja');
-        assert.strictEqual(c.length, require('./data/zdania.json').odpowiedzi.length, 'karty nie gina');
+        assert.strictEqual(c.length, require('./data/cah-pl.json').odpowiedzi.length, 'karty nie gina');
       }
     }
     assert(x.over, kind + ' x' + n + ': gra sie konczy');
@@ -824,7 +826,7 @@ async function languages(port) {
     questions: D('questions').flatMap((x) => [x.topic, x.q, x.fake]), words: D('words').flatMap((x) => [x.cat, x.crew, x.imp, ...x.hints]),
     riddles: D('riddles').flatMap((x) => [x.riddle, x.solution]), rankings: D('rankings').flatMap((x) => [x.title, ...x.items]),
     kalambury: D('kalambury').flatMap((x) => [x.cat, ...x.w]), agenci: D('agenci'), fala: D('fala').flat(),
-    milion: [...D('milion').milion, ...D('milion').dycha], zdania: [...D('zdania').zdania, ...D('zdania').odpowiedzi], panstwa: Object.values(D('panstwa')).flat(),
+    milion: [...D('milion').milion, ...D('milion').dycha], panstwa: Object.values(D('panstwa')).flat(),
   };
   const holes = (t) => t.split('____').length;
   for (const [f, list] of Object.entries(all)) for (const t of list) {
