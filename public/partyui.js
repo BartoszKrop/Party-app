@@ -12,6 +12,7 @@
   };
 
   function html(x) {
+    ctx = x;
     const { s, me, esc, nameOf, ava } = x;
     const k = x.round + ':' + s.no + ':' + s.stage + ':' + (s.text || (s.scale ? s.scale.join() : s.letter || ''));
     if (k !== key) { key = k; since = Date.now(); sel = []; pick = -1; if (s.stage === 'answer') { dial = 50; if (s.kind === 'panstwa') { draft = s.cats.map((_, i) => s.mine[i] || ''); sent = {}; } } }
@@ -22,7 +23,7 @@
     const body = { fala, milion, zdanie, czolko }[s.kind](x, hero);
     const need = s.kind === 'milion' || s.seats.length === 1 ? s.seats : s.seats.filter((id) => id !== s.heroId);
     const wait = s.stage === 'answer' ? `<div class="waits">${need.map((id) => `<span class="${s.done.includes(id) ? 'ok' : ''} ${x.live.includes(id) ? '' : 'away'}">${ava(id)}</span>`).join('')}<small>gotowe: ${s.done.length}/${need.length}</small></div>` : '';
-    const next = s.stage === 'reveal' && !s.over ? (x.isHost || hero ? '<div class="dock"><button class="btn red" data-p="next">Następna runda</button></div>' : '<p style="text-align:center">Zaraz następna runda…</p>') : '';
+    const next = s.stage === 'reveal' && !s.over ? (x.isHost || hero ? '<div class="dock"><button class="btn red" data-p="next">' + (s.kind === 'czolko' && s.no >= s.total ? 'Pokaż wyniki' : 'Następna runda') + '</button></div>' : '<p style="text-align:center">Zaraz następna runda…</p>') : '';
     const skip = x.isHost && !s.over && s.stage !== 'reveal' ? '<button class="back" data-p="skip">⏭ Nie czekaj na resztę (gdy ktoś się zawiesił)</button>' : '';
     return `${ending(x)}${top}${body}${wait}${next}${points(x)}${skip}`;
   }
@@ -108,6 +109,53 @@
     return `${red(chosen >= 0 ? s.entries[chosen].cards : null)}<div class="note">${hero ? 'Czytaj odpowiedzi na głos. Dotknij karty, żeby zobaczyć ją w zdaniu, i wybierz najśmieszniejszą.' : `Wybiera: <b>${esc(nameOf(s.heroId))}</b>. Nie zdradzaj, która karta jest twoja.`}</div>${list}${hero ? `<div class="dock"><button class="btn red" data-p="pick" ${pick >= 0 ? '' : 'disabled'}>Ta wygrywa</button></div>` : ''}`;
   }
 
+  // ---------- Czółko: czujnik ruchu ----------
+  // Telefon przy czole stoi pionowo. Ekran w dół = zgadnięte, ekran w górę = pas.
+  let ctx = null; let seen = false; let up = { x: 0, y: 0, z: 1 }; // up: gdzie jest góra, w układzie telefonu
+  let setup = ''; let stillAt = 0; let armed = false; let flip = false;
+  const DOE = window.DeviceOrientationEvent;
+  function onMotion(e) {
+    if (e.beta === null || e.beta === undefined || e.gamma === null) return;
+    const b = e.beta * Math.PI / 180; const g = e.gamma * Math.PI / 180;
+    up = { x: -Math.cos(b) * Math.sin(g), y: Math.sin(b), z: Math.cos(b) * Math.cos(g) };
+    seen = true;
+    sense();
+  }
+  const listen = () => { window.removeEventListener('deviceorientation', onMotion); window.addEventListener('deviceorientation', onMotion); };
+  listen();
+  function sense() {
+    const el = document.querySelector('.fs.head.mine');
+    if (!el || !ctx || !seen) { stillAt = 0; return; }
+    // przy zablokowanym obrocie ekranu napis sam ustawia się górą do góry
+    if (Math.abs(up.x) > 0.6 && flip !== up.x < 0) { flip = up.x < 0; el.classList.toggle('czflip', flip); }
+    const s = ctx.s;
+    if (s.stage === 'ready') {
+      const still = Math.abs(up.z) < 0.4 && Math.abs(up.y) < 0.5;
+      if (!still) stillAt = 0;
+      else if (!stillAt) stillAt = Date.now();
+      else if (Date.now() - stillAt > 700) begin();
+      return;
+    }
+    if (s.stage !== 'go' || ctx.left() > 60000) { armed = false; return; }
+    if (Math.abs(up.z) < 0.35) armed = true; // trzeba wrócić do pionu przed następnym kiwnięciem
+    else if (armed && Math.abs(up.z) > 0.64) { armed = false; ctx.send({ t: 'p', a: 'word', ok: up.z < 0, n: s.words.length }); }
+  }
+  function begin() { setup = ''; stillAt = 0; armed = false; ctx.send({ t: 'p', a: 'go', tilt: seen }); }
+  // dotknięcie „Start”: pełny ekran i zgoda na czujnik (iPhone) muszą ruszyć od razu
+  function prepare(x) {
+    const k = key;
+    const ask = DOE && typeof DOE.requestPermission === 'function' ? DOE.requestPermission().catch(() => 'denied') : null;
+    x.goFullscreen(true);
+    const wait = () => { setup = k; stillAt = 0; x.rerender(); };
+    if (!ask) { if (seen) wait(); else begin(); return; }
+    ask.then((r) => {
+      if (key !== k || ctx.s.stage !== 'ready') return;
+      if (r !== 'granted') { begin(); return; }
+      listen(); wait();
+      setTimeout(() => { if (!seen && setup === k && key === k) begin(); }, 1500);
+    });
+  }
+
   // ---------- Czółko ----------
   const secs = (ms) => Math.max(0, Math.ceil(ms / 1000));
   let wide = false; let endTap = 0; // pełny ekran u tłumaczących; „Koniec” działa po dwóch dotknięciach
@@ -129,31 +177,34 @@
     if (s.words.length > lastN) hitAt = Date.now();
     lastN = s.words.length;
     const age = Date.now() - hitAt;
-    return s.words.length && age < 500 ? [s.words[s.words.length - 1].ok ? 'hit-ok' : 'hit-no', `style="animation-delay:${-age}ms"`] : ['', ''];
+    return s.words.length && age < 700 ? [s.words[s.words.length - 1].ok ? 'hit-ok' : 'hit-no', `style="animation-delay:${-age}ms"`] : ['', ''];
   }
   function czolko(x, hero) {
     const { s, esc, nameOf } = x;
     const who = esc(nameOf(s.heroId));
     const front = s.mode !== 'reszta';
     if (s.stage === 'ready') {
+      if (hero && front && setup === key) {
+        return `<div class="fs head mine ${flip ? 'czflip' : ''}"><div class="fs-in"><div class="fitbox"><span class="put">Telefon<br>do czoła</span></div><small class="corner tl">Poziomo, ekranem do reszty. Odliczanie ruszy samo.</small><button class="corner bl2" id="czstop">Anuluj</button><button class="corner br" id="cznow">Zacznij teraz</button></div></div>`;
+      }
       return hero
-        ? `<div class="note">${front ? 'Po starcie masz 3 sekundy. <b>Obróć telefon poziomo i przyłóż do czoła, ekranem do reszty.</b> Nie patrz na niego!' : 'Hasła zobaczą tylko inni, na swoich telefonach. Nie zaglądaj im w ekran!'} Oni tłumaczą, ty zgadujesz.</div><div class="dock"><button class="btn red" data-p="go">Start, 60 sekund</button></div>`
+        ? `<div class="note">${front ? '<b>Trzymaj telefon poziomo przy czole, ekranem do reszty.</b> Odliczanie ruszy, gdy go przyłożysz. Oni tłumaczą, ty zgadujesz.' : 'Hasła zobaczą tylko inni, na swoich telefonach. Nie zaglądaj im w ekran! Oni tłumaczą, ty zgadujesz.'}</div>${front ? '<div class="nods"><div class="y"><b>Ekran w dół</b>Zgadnięte</div><div><b>Ekran w górę</b>Pas</div></div><p style="text-align:center">Po każdym kiwnięciu wróć telefonem do pionu. Jeśli iPhone zapyta o dostęp do ruchu, pozwól.</p>' : ''}<div class="dock"><button class="btn red" ${front ? 'id="czgo"' : 'data-p="go"'}>Start, 60 sekund</button></div>`
         : `<div class="note">Zaraz zgaduje <b>${who}</b>. Hasło zobaczysz tu, u siebie. Tłumacz bez użycia słów z hasła. Gdy zgadnie, dotknij „Zgadnięte”.</div>`;
     }
     if (s.stage === 'reveal') {
       const ok = s.words.filter((w) => w.ok).length;
-      return `<div class="res"><p>${who} zgaduje:</p><h2 class="huge">${ok}</h2></div>${s.words.length ? `<div class="card"><ul class="players">${s.words.map((w) => `<li><span class="pn">${esc(w.word)}</span><span class="${w.ok ? 'gain' : 'fl'}">${w.ok ? '✔' : 'pas'}</span></li>`).join('')}</ul></div>` : ''}`;
+      return `<div class="res"><p>${who} zgaduje:</p><h2 class="huge">${ok}</h2></div>${s.words.length ? `<div class="card"><ul class="players">${s.words.map((w, i) => { const mark = w.ok ? '✔' : w.late ? 'czas' : 'pas'; return `<li><span class="pn">${esc(w.word)}</span>${s.over || !s.inGame ? `<span class="${w.ok ? 'gain' : 'fl'}">${mark}</span>` : `<button class="fixw ${w.ok ? 'on' : ''}" data-fix="${i}" aria-label="Zmień wynik: ${esc(w.word)}">${mark}</button>`}</li>`; }).join('')}</ul></div>${s.over || !s.inGame ? '' : '<p style="text-align:center">Coś się źle policzyło? Dotknij wyniku przy haśle.</p>'}` : ''}`;
     }
     const ms = x.left(); const count = ms > 60000;
     const score = s.words.filter((w) => w.ok).length;
     const clock = `<b class="ptimer" data-clock="${count ? 'count' : 'left'}">${secs(count ? ms - 60000 : ms)}</b>`;
     const alone = s.seats.length === 1;
     const judge = `<div class="dock"><div class="row"><button class="btn ghost" data-word="0">Pas</button><button class="btn okb" data-word="1">Zgadnięte ✔</button></div></div>`;
-    if (hero && front && !alone) {
+    if (hero && front && (!alone || seen)) {
       const [cls, st] = hit(s);
-      return `<div class="fs head ${cls}" ${st}><div class="fs-in">${count
+      return `<div class="fs head mine ${flip ? 'czflip' : ''} ${cls}" ${st}><div class="fs-in">${count
         ? `<div class="fitbox count"><b class="ptimer" data-clock="count">${secs(ms - 60000)}</b></div><small class="corner bl">Telefon do czoła, ekranem do reszty</small>`
-        : `<div class="fitbox"><span>${esc(s.word)}</span></div><span class="corner tl">${clock}</span><small class="corner bl">${esc(s.cat)}</small><button class="corner br" data-p="end">Koniec</button>`}</div></div>`;
+        : `<div class="fitbox"><span>${esc(s.word)}</span></div><span class="corner tl">${clock}</span><b class="corner tr">✔ ${score}</b><small class="corner bl">${esc(s.cat)}</small><button class="corner br" data-p="end">Koniec</button>${cls ? `<div class="verdict ${cls === 'hit-ok' ? 'y' : ''}" ${st}>${cls === 'hit-ok' ? 'Dobrze!' : 'Pas'}</div>` : ''}`}</div></div>`;
     }
     if (wide && !count && !hero && s.inGame) {
       const [cls, st] = hit(s);
@@ -161,7 +212,7 @@
     }
     if (count) return `<div class="card heads">${clock}<p>${hero ? 'Przygotuj się!' : 'Zaraz pojawi się hasło.'}</p></div>`;
     if (hero && !alone) return `<div class="card heads">${clock}<p>Kategoria: <b>${esc(s.cat)}</b></p><p>Zgadnięte: <b>${score}</b></p></div><button class="btn ghost" data-word="0">Pas, następne</button><button class="back" data-p="end">Zakończ wcześniej</button>`;
-    return `<div class="card heads">${clock}<p>${esc(s.cat)}</p><span class="hw">${esc(s.word)}</span><p>Zgadnięte: <b>${score}</b></p></div>${s.inGame ? judge : ''}${s.inGame && !hero ? '<button class="btn ghost" id="czwide">Na cały ekran</button>' : ''}`;
+    return `<div class="card heads">${clock}<p>${esc(s.cat)}</p><span class="hw">${esc(s.word)}</span><p>Zgadnięte: <b>${score}</b></p></div>${s.tilt && !hero ? `<p style="text-align:center">${who} zalicza hasła, kiwając telefonem. Przyciski są na zapas.</p>` : ''}${s.inGame ? judge : ''}${s.inGame && !hero ? '<button class="btn ghost" id="czwide">Na cały ekran</button>' : ''}`;
   }
 
   // ---------- Państwa-miasta ----------
@@ -193,9 +244,17 @@
       sent[k] = v; send({ t: 'p', a: 'draft', i, v, no: s.no, l: s.letter });
     });
   }
+  let lastSec = -1;
   function tick(state, ms, send) {
     const s = state.phase === 'show' && state.s;
     if (!s) return;
+    if (s.kind === 'czolko') {
+      sense();
+      const n = s.stage === 'go' && ms !== null ? secs(ms) : -1;
+      if (n !== lastSec && (n > 60 || (n > 0 && n <= 5))) window.UI.blip(false);
+      else if (n === 60 && lastSec > 60) window.UI.blip(true);
+      lastSec = n;
+    }
     if (s.kind === 'panstwa' && draft.length) flush(s, send);
     const el = document.querySelector('.ptimer');
     if (!el) return;
@@ -222,7 +281,6 @@
       if (a === 'dial') return go({ a: 'ans', v: Math.round(dial) });
       if (a === 'cards') return go({ a: 'ans', cards: sel });
       if (a === 'pick') return go({ a: 'pick', i: pick });
-      if (a === 'go') x.goFullscreen(true); // musi być w chwili dotknięcia
       if (a === 'end' && b.classList.contains('corner') && Date.now() - endTap > 2500) { // palce na telefonie przy czole
         endTap = Date.now(); b.textContent = 'Dotknij jeszcze raz';
         setTimeout(() => { if (b.isConnected) b.textContent = 'Koniec'; }, 2500);
@@ -234,6 +292,12 @@
     });
     all('[data-word]', (b) => go({ a: 'word', ok: b.dataset.word === '1', n: s.words.length }));
     all('[data-bad]', (b) => go({ a: 'bad', i: Number(b.dataset.bad), key: b.dataset.key }));
+    all('[data-fix]', (b) => go({ a: 'fix', i: Number(b.dataset.fix) }));
+    all('#czgo', () => prepare(x));
+    all('#cznow', begin);
+    all('#czstop', () => { setup = ''; x.leaveFullscreen(); rerender(); });
+    // gest „wstecz” wyłącza pełny ekran; dotknięcie go przywraca
+    root.querySelectorAll('.fs.head').forEach((el) => el.addEventListener('click', (e) => { if (!e.target.closest('button') && !document.fullscreenElement) x.goFullscreen(el.classList.contains('mine')); }));
     all('#czwide', () => { wide = true; x.goFullscreen(false); rerender(); });
     all('#czsmall', () => { wide = false; x.leaveFullscreen(); rerender(); });
     fit();
