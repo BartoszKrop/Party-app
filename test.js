@@ -510,7 +510,7 @@ function kentRules() {
   for (const id of s.seats) cards.action(s, id, false, { a: 'pass' });
   assert.notDeepStrictEqual(s.table, old, 'nowe karty na stole');
   s.hands[x] = ['7S', '7H', '7D', '7C']; s.hands[y] = ['2S', '3S', '4S', '5S']; s.hands[z] = ['2H', '3H', '4H', '5H'];
-  s.hands[s.teams[1][1]] = ['2D', '3D', '4D', '5D'];
+  s.hands[s.teams[1][1]] = ['2D', '3D', '4D', '5D']; s.table = ['9S', '9H', 'JD', 'KC'];
   const v = {}; cards.view(s, z, v);
   assert(!JSON.stringify(v).includes('7S'), 'nie widac cudzej reki');
   cards.action(s, y, false, { a: 'kent' });
