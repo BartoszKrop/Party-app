@@ -698,4 +698,6 @@ window.DICT = [
   ["W tym zestawie jest za mało piosenek: {}.", "Too few songs in this set: {}.", "Zu wenige Songs in dieser Auswahl: {}."],
   ["Zmień lata albo styl.", "Change the years or the style.", "Ändere Jahre oder Stil."],
   ["Piosenek w tym zestawie: {}", "Songs in this set: {}", "Songs in dieser Auswahl: {}"],
+  ["Telefon gospodarza nie połączył się z Deezerem.", "The host’s phone couldn’t reach Deezer.", "Das Handy des Gastgebers hat Deezer nicht erreicht."],
+  ["Wyłączcie na nim blokadę reklam albo VPN.", "Turn off its ad blocker or VPN.", "Schaltet dort Werbeblocker oder VPN aus."],
 ];

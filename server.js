@@ -85,7 +85,7 @@ const server = http.createServer((req, res) => {
   res.end(req.method === 'HEAD' ? undefined : body);
 });
 
-const wss = new WebSocketServer({ server, maxPayload: 4096 });
+const wss = new WebSocketServer({ server, maxPayload: 32768 });
 
 // ---------- helpers ----------
 const rooms = new Map();
@@ -547,6 +547,7 @@ function showView(room, me, v) {
     party.view(s, me.id, out);
     // obok siebie gra tylko telefon gospodarza, zdalnie każdy słucha u siebie
     if (s.kind === 'nuta' && (s.remote || room.hostId === me.id)) out.audio = s.audio;
+    if (s.kind === 'nuta' && room.hostId === me.id) out.find = s.find; // jego telefon szuka piosenki w Deezerze
   }
   else if (s.kind === 'stol') tableView(s, me, out);
   else if (s.kind === 'agenci') agentsView(room, s, me, out);
@@ -801,15 +802,8 @@ function schedule(room) {
     broadcast(room);
   }, Math.max(0, s.endAt - Date.now()));
 }
-// Co to leci?: piosenkę do rundy bierzemy z internetu, więc dochodzi chwilę później
-function loadSong(room) {
-  const s = room.phase === 'show' && room.s;
-  if (!s || s.kind !== 'nuta' || s.stage !== 'load' || s.loading) return;
-  nuta.load(s, () => room.s === s && room.phase === 'show').then((ok) => { if (ok) broadcast(room); }).catch((e) => console.error('nuta:', e));
-}
 function broadcast(room) {
   schedule(room);
-  loadSong(room);
   room.lastActive = Date.now();
   for (const p of room.players) {
     if (p.connected && p.ws) send(p.ws, { t: 'state', me: p.id, room: withLang(view(room, p), p.lang) });

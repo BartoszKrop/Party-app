@@ -269,7 +269,7 @@
   let lastSec = -1;
   function tick(state, ms, send) {
     const s = state.phase === 'show' && state.s;
-    window.NutaUI.tick(s);
+    window.NutaUI.tick(s, send);
     if (!s) return;
     if (s.kind === 'czolko') {
       sense();

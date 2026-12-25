@@ -53,6 +53,33 @@
     const bar = document.getElementById('nbar'); if (bar && !playing) bar.style.width = '0';
   }
 
+  // ---------- szukanie w Deezerze ----------
+  // Robi to telefon gospodarza: Deezer nie odpowiada serwerom Rendera, a stronom pozwala pytać przez JSONP.
+  function ask(q) {
+    return new Promise((done, fail) => {
+      const cb = 'dz' + Math.random().toString(36).slice(2); const el = document.createElement('script');
+      const end = (fn, v) => { clearTimeout(stopAt); el.remove(); window[cb] = () => {}; fn(v); };
+      const stopAt = setTimeout(() => end(fail), 8000);
+      window[cb] = (j) => (j && Array.isArray(j.data) ? end(done, j.data) : end(fail));
+      el.onerror = () => end(fail);
+      el.src = `https://api.deezer.com/search?limit=25&output=jsonp&callback=${cb}&q=${encodeURIComponent(q)}`;
+      document.head.appendChild(el);
+    });
+  }
+  async function search({ artist, title }) {
+    const t = title.replace(/\([^)]*\)/g, ' ').replace(/"/g, ' ').trim(); const good = (l) => l.filter((x) => x && x.preview);
+    let list = good(await ask(`artist:"${artist}" track:"${t}"`));
+    if (!list.length) list = good(await ask(`${artist} ${t}`));
+    return list.slice(0, 15).map((x) => ({ title: x.title, title_short: x.title_short, link: x.link, preview: x.preview, artist: { name: x.artist && x.artist.name }, album: { title: x.album && x.album.title, cover_medium: x.album && x.album.cover_medium } }));
+  }
+  let searching = false; let askedAt = 0; let askedN = 0;
+  function seek(s, send) {
+    // to samo pytanie ponawiamy dopiero, gdy odpowiedź najwyraźniej nie dotarła
+    if (!s || !s.find || searching || (s.find.n === askedN && Date.now() - askedAt < 3000)) return;
+    const { n } = s.find; searching = true;
+    search(s.find).catch(() => null).then((list) => { searching = false; askedN = n; askedAt = Date.now(); send({ t: 'p', a: 'found', n, list }); });
+  }
+
   // ---------- ekran ----------
   const name = (x, o) => `<b>${L.mark(x.esc(o.artist))}</b> · ${L.mark(x.esc(o.title))}`;
   const isText = (t) => t === 'wykonawca' || t === 'tytul';
@@ -96,7 +123,7 @@
     const top = `<p class="nno">runda ${s.no} z ${s.total}</p>`;
     if (s.over) return '';
     if (s.stage === 'load') return `${top}<div class="note">Losuję piosenkę…</div>`;
-    if (s.stage === 'fail') return `${top}<div class="note">Nie udało się pobrać piosenki z Deezera.</div>${isHost ? '<button class="btn red" data-p="retry">Spróbuj jeszcze raz</button><button class="back" data-p="skip">Zakończ grę i pokaż wyniki</button>' : '<p style="text-align:center">Gospodarz może spróbować jeszcze raz.</p>'}`;
+    if (s.stage === 'fail') return `${top}<div class="note">${s.offline ? 'Telefon gospodarza nie połączył się z Deezerem. Wyłączcie na nim blokadę reklam albo VPN.' : 'Nie udało się pobrać piosenki z Deezera.'}</div>${isHost ? '<button class="btn red" data-p="retry">Spróbuj jeszcze raz</button><button class="back" data-p="skip">Zakończ grę i pokaż wyniki</button>' : '<p style="text-align:center">Gospodarz może spróbować jeszcze raz.</p>'}`;
     const than = s.q.type === 'starsza' ? `<div class="card than">${name(x, s.q.than)}${s.thanYear ? ` <b class="gain">${s.thanYear}</b>` : ''}</div>` : '';
     const title = `<h2 class="nask">${ask}</h2>${than}`;
     if (s.stage === 'reveal') {
@@ -132,6 +159,6 @@
     const a = document.activeElement; const s = state && state.phase === 'show' && state.s;
     return !!(a && a.id === 'nans' && s && s.kind === 'nuta' && s.mine === null && a.dataset.no === `${state.code}${state.round}:${s.no}:${s.q.type}:${s.stage}`);
   }
-  function tick(s) { if (clip && (!s || s.kind !== 'nuta' || s.over)) load(null); }
+  function tick(s, send) { seek(s && s.kind === 'nuta' ? s : null, send); if (clip && (!s || s.kind !== 'nuta' || s.over)) load(null); }
   window.NutaUI = { html, bind, busy, tick };
 })();

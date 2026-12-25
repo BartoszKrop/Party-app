@@ -1,12 +1,11 @@
 'use strict';
 // Co to leci?: 10 sekund losowego fragmentu znanej piosenki i pytanie o rok, wykonawcę albo tytuł.
-// Piosenki i lata są w data/piosenki.json, dźwięk (30-sekundowe zapowiedzi) daje na bieżąco Deezer.
+// Piosenki i lata są w data/piosenki.json, dźwięk (30-sekundowe zapowiedzi) na bieżąco z Deezera.
 // Stan jest taki jak w innych grach rundowych (party.js), tylko bez „bohatera”: odpowiadają wszyscy.
 
 const crypto = require('crypto');
 const SONGS = require('./data/piosenki.json');
 
-const API = () => process.env.DEEZER_URL || 'https://api.deezer.com';
 const CLIP = 10; // tyle sekund słychać
 const PREVIEW = 29; // zapowiedź trwa ok. 30 s, zostawiamy zapas na końcu
 const ROUNDS = 10;
@@ -56,17 +55,12 @@ function choose(list, song) { // właściwe nagranie, a nie cover czy koncert
     && (tidy(noBrackets(t.title)) === title || tidy(t.title_short) === title || tidy(noBrackets(t.title)).startsWith(title)));
   return ok.find((t) => !OTHER.test(plain(t.title)) && !OTHER.test(plain(t.album && t.album.title))) || ok.find((t) => !OTHER.test(plain(t.title))) || null;
 }
-async function find(song) {
-  const word = (t) => t.replace(/"/g, ' ');
-  const q = `artist:"${word(song.artist)}" track:"${word(noBrackets(song.title)).trim()}"`;
-  const r = await fetch(`${API()}/search?limit=25&q=${encodeURIComponent(q)}`, { signal: AbortSignal.timeout(6000) });
-  if (!r.ok) throw new Error('Deezer ' + r.status);
-  const j = await r.json();
-  if (j.error) throw new Error('Deezer: ' + j.error.message);
-  const t = choose(j.data, song);
-  if (!t) return null;
-  const web = (u) => (/^https:\/\//.test(u || '') ? u : null);
-  return { url: t.preview, cover: web(t.album && t.album.cover_medium), link: web(t.link) };
+// Deezer odrzuca serwery Rendera (403), więc pyta go telefon gospodarza (public/nutaui.js), a my wybieramy z tego nagranie.
+// Adresy z telefonu przyjmujemy tylko z serwerów Deezera.
+const from = (u, host) => { try { const x = new URL(u); return x.protocol === 'https:' && (x.hostname === host || x.hostname.endsWith('.' + host)) ? x.href : null; } catch (e) { return null; } };
+function hitOf(list, song) {
+  const t = choose((Array.isArray(list) ? list : []).filter((x) => x && from(x.preview, 'dzcdn.net')), song);
+  return t && { url: from(t.preview, 'dzcdn.net'), cover: from(t.album && t.album.cover_medium, 'dzcdn.net'), link: from(t.link, 'deezer.com') };
 }
 
 // ---------- przebieg ----------
@@ -88,7 +82,8 @@ function setup(s, settings) {
 }
 function newRound(s) {
   if (!s.bag.length) s.bag = TYPES[s.mode].slice();
-  Object.assign(s, { stage: 'load', q: { type: s.bag.splice(crypto.randomInt(s.bag.length), 1)[0] }, song: null, audio: null, thanYear: null, played: false });
+  Object.assign(s, { stage: 'load', q: { type: s.bag.splice(crypto.randomInt(s.bag.length), 1)[0] }, song: null, audio: null, thanYear: null, played: false, misses: 0, down: 0, offline: false });
+  look(s);
 }
 function nextSong(s) {
   const [artist, title, year] = draw(s.mem, s.songs);
@@ -96,8 +91,8 @@ function nextSong(s) {
 }
 function ready(s, song, hit) {
   s.song = { ...song, cover: hit.cover, link: hit.link };
-  const from = crypto.randomInt(PREVIEW - CLIP + 1);
-  s.audio = { url: hit.url, from, to: from + CLIP };
+  const at = crypto.randomInt(PREVIEW - CLIP + 1);
+  s.audio = { url: hit.url, from: at, to: at + CLIP };
   const q = { type: s.q.type };
   if (q.type === 'zakres') q.range = pick([2, 3, 5]);
   if (q.type === 'przed') { // rok graniczny blisko, ale nie zawsze po tej samej stronie
@@ -111,21 +106,14 @@ function ready(s, song, hit) {
   }
   s.q = q; s.stage = 'answer';
 }
-// Szuka piosenki, do której Deezer ma zapowiedź. alive() mówi, czy ta runda jeszcze trwa.
-async function load(s, alive) {
-  if (s.stage !== 'load' || s.loading) return false;
-  s.loading = true;
-  let down = 0;
-  try {
-    for (let k = 0; k < TRIES && down < 2; k++) {
-      const song = nextSong(s); let hit = null;
-      try { hit = await find(song); } catch (e) { down += 1; console.error('nuta:', e.message); }
-      if (!alive()) return false;
-      if (hit) { ready(s, song, hit); return true; }
-    }
-    s.stage = 'fail';
-    return true;
-  } finally { s.loading = false; }
+function look(s) { s.find = { ...nextSong(s), n: (s.finds = (s.finds || 0) + 1) }; }
+// odpowiedź telefonu gospodarza na pytanie numer n
+function found(s, m) {
+  if (!s.find || m.n !== s.find.n) return;
+  const { n, ...song } = s.find; const hit = m.list ? hitOf(m.list, song) : null;
+  if (hit) { s.find = null; return ready(s, song, hit); }
+  if (m.list) s.misses += 1; else s.down += 1;
+  if (s.misses >= TRIES || s.down >= 2) { s.find = null; s.stage = 'fail'; s.offline = s.down > 0; } else look(s);
 }
 
 const isText = (type) => type === 'wykonawca' || type === 'tytul';
@@ -172,7 +160,8 @@ function action(s, id, isHost, m, live, next) {
     settle(s, live);
   } else if (m.a === 'undo' && answer) delete s.ans[id];
   else if (!isHost) return null;
-  else if (m.a === 'retry' && s.stage === 'fail') s.stage = 'load';
+  else if (m.a === 'found' && s.stage === 'load') found(s, m);
+  else if (m.a === 'retry' && s.stage === 'fail') { Object.assign(s, { stage: 'load', misses: 0, down: 0, offline: false }); look(s); }
   else if (m.a === 'reroll' && answer && !Object.keys(s.ans).length) { s.bag.push(s.q.type); newRound(s); } // zły fragment albo cisza
   else if (m.a === 'skip' && answer) reveal(s);
   else if (m.a === 'skip' && s.stage === 'fail') { s.stage = 'reveal'; s.over = true; }
@@ -183,10 +172,10 @@ function action(s, id, isHost, m, live, next) {
 function view(s, me, out, win) {
   const shown = s.stage === 'reveal'; const inGame = s.seats.includes(me);
   Object.assign(out, { heroId: null, seats: s.seats, stage: s.stage, no: s.no, total: s.total, pts: s.pts, gain: shown ? s.gain : {}, over: s.over, win: s.over ? win : [],
-    done: Object.keys(s.ans), mine: s.ans[me] === undefined ? null : s.ans[me], inGame, q: s.q, played: s.played, remote: s.remote, clip: CLIP,
+    done: Object.keys(s.ans), mine: s.ans[me] === undefined ? null : s.ans[me], inGame, q: s.q, played: s.played, offline: s.offline, remote: s.remote, clip: CLIP,
     canReroll: s.stage === 'answer' && !Object.keys(s.ans).length,
     todo: false }); // bez dzwonka „twoja kolej”, bo zagłuszałby piosenkę
   if (shown) { out.song = s.song; out.all = s.ans; if (s.thanYear && s.q.type === 'starsza') out.thanYear = s.thanYear; }
 }
 
-module.exports = { setup, newRound, load, ready, settle, action, view, score, choose, sameText, songsFor, SONGS, TYPES, POOLS, ERAS, STYLES };
+module.exports = { setup, newRound, settle, action, view, score, choose, sameText, songsFor, SONGS, TYPES, POOLS, ERAS, STYLES };
