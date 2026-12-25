@@ -19,6 +19,22 @@ const RIDDLES = require('./data/riddles.json');
 const RANKINGS = require('./data/rankings.json');
 const AGENT_WORDS = require('./data/agenci.json');
 
+// Treści po angielsku i niemiecku: { polski tekst: [en, de] }, osobno dla każdej gry, bo „zamek” znaczy różne rzeczy.
+const TR = {};
+for (const [kind, file] of Object.entries({ pytania: 'questions', slowa: 'words', czarne: 'riddles', ranking: 'rankings', kalambury: 'kalambury', czolko: 'kalambury', agenci: 'agenci', fala: 'fala', milion: 'milion', zdanie: 'zdania', panstwa: 'panstwa' })) TR[kind] = require(`./data/i18n/${file}.json`);
+const LANGS = ['pl', 'en', 'de'];
+// tłumaczenia tekstów, które ta osoba i tak widzi
+function withLang(v, lang) {
+  const set = TR[v.settings.game]; const n = LANGS.indexOf(lang) - 1;
+  if (n < 0 || !set) return v;
+  const tr = {};
+  (function walk(x) {
+    if (typeof x === 'string') { if (Object.prototype.hasOwnProperty.call(set, x)) tr[x] = set[x][n]; } else if (x && typeof x === 'object') Object.values(x).forEach(walk);
+  })([v.s, v.card, v.result]);
+  v.tr = tr;
+  return v;
+}
+
 const PUBLIC = path.join(__dirname, 'public');
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -97,7 +113,9 @@ function newCode() {
 }
 const cleanName = (s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 18);
 // awatar: numer obrazka i koloru z listy w public/app.js
+function setLang(p, m) { if (LANGS.includes(m.lang)) p.lang = m.lang; }
 function setAvatar(p, m) {
+  setLang(p, m);
   const ok = (x, n) => Number.isInteger(x) && x >= 0 && x < n;
   if (ok(m.av, 24)) p.av = m.av;
   if (ok(m.col, 8)) p.col = m.col;
@@ -488,7 +506,7 @@ function startShow(room) {
     if (typeof s === 'string') return s;
   } else if (party.PARTY_GAMES.includes(game)) {
     room.mem = room.mem || {};
-    s = party.start(game, ids, room.mem, room.settings);
+    s = party.start(game, ids, room.mem, { ...room.settings, plOnly: players.every((p) => (p.lang || 'pl') === 'pl') });
     if (typeof s === 'string') return s;
   } else if (game === 'stol') {
     if (players.length > 10) return 'Okrągły Stół: maks. 10 graczy.';
@@ -675,10 +693,10 @@ function agentsAction(room, s, player, m) {
   if (m.t === 'gclue' && s.remote && !s.clue && s.caps[s.turn] === player.id) {
     const word = String(m.word || '').trim().slice(0, 30);
     if (!word || /\s/.test(word)) return 'Podpowiedź to jedno słowo.';
-    if (s.words.some((w, i) => !s.open[i] && w.toLowerCase() === word.toLowerCase())) return 'To słowo leży na planszy.';
+    if (s.words.some((w, i) => !s.open[i] && [w, ...(TR.agenci[w] || [])].some((x) => x.toLowerCase() === word.toLowerCase()))) return 'To słowo leży na planszy.';
     if (!Number.isInteger(m.n) || m.n < 1 || m.n > 9) return 'Wybierz liczbę od 1 do 9.';
-    s.clue = { word, n: m.n, left: m.n + 1 };
-    s.clues.push({ t: s.turn, word, n: m.n });
+    s.clue = { word, n: m.n, left: m.n + 1, lang: player.lang || 'pl' };
+    s.clues.push({ t: s.turn, word, n: m.n, lang: player.lang || 'pl' });
   } else if (m.t === 'gopen' && Number.isInteger(m.i) && m.i >= 0 && m.i < 25 && !s.open[m.i] && canGuess(room, s, player)) {
     s.open[m.i] = true;
     const k = s.key[m.i];
@@ -727,7 +745,7 @@ function view(room, me) {
     watching: watching(room, me.id),
     minPlayers: minFor(room.settings.game),
     players: room.players.map((p) => ({
-      id: p.id, name: p.name, connected: p.connected, score: p.score, fails: p.fails, av: p.av, col: p.col,
+      id: p.id, name: p.name, connected: p.connected, score: p.score, fails: p.fails, av: p.av, col: p.col, lang: p.lang || 'pl',
       ready: !!(c && room.phase === 'play' && c.ready.has(p.id)),
       voted: !!(c && room.phase === 'vote' && c.votes[p.id]),
       imp: showRoles && c && !c.pending ? c.impIds.includes(p.id) : undefined,
@@ -781,7 +799,7 @@ function broadcast(room) {
   schedule(room);
   room.lastActive = Date.now();
   for (const p of room.players) {
-    if (p.connected && p.ws) send(p.ws, { t: 'state', me: p.id, room: view(room, p) });
+    if (p.connected && p.ws) send(p.ws, { t: 'state', me: p.id, room: withLang(view(room, p), p.lang) });
   }
 }
 
@@ -867,6 +885,7 @@ wss.on('connection', (ws) => {
       const r = rooms.get(String(m.code || '').toUpperCase());
       const p = r && r.players.find((x) => x.token === m.token);
       if (!p) return send(ws, { t: 'gone' });
+      setLang(p, m);
       attach(p, r);
       return broadcast(r);
     }
@@ -876,6 +895,7 @@ wss.on('connection', (ws) => {
     const c = room.cur;
 
     switch (m.t) {
+      case 'lang': setLang(player, m); break;
       case 'settings': {
         if (!isHost || room.phase !== 'lobby') return;
         const s = room.settings;
@@ -931,6 +951,7 @@ wss.on('connection', (ws) => {
       }
       case 'p': { // ruch w grze rundowej
         if (room.phase !== 'show' || !room.s || !party.PARTY_GAMES.includes(room.s.kind)) return;
+        m.lang = player.lang;
         const err = party.action(room.s, player.id, isHost, m, liveIds(room));
         if (err) return fail(err);
         if (m.a === 'draft') return; // wpisywanie nie odświeża ekranu innym
@@ -1166,4 +1187,4 @@ setInterval(() => {
 if (require.main === module) {
   server.listen(PORT, () => console.log('party-app na porcie ' + PORT));
 }
-module.exports = { server, rooms };
+module.exports = { server, rooms, withLang };

@@ -41,7 +41,7 @@ const gaps = (t) => Math.max(1, t.split('____').length - 1);
 function start(kind, ids, mem, settings) {
   if (ids.length > MAX[kind]) return 'Ta gra jest dla najwyżej ' + MAX[kind] + ' osób.';
   const seats = shuffle(ids);
-  const s = { kind, seats, mem, mode: { milion: settings.milionMode, czolko: settings.remote ? 'reszta' : settings.czolkoMode, panstwa: settings.panstwaMode }[kind], endAt: null, heroIdx: -1, no: 0, total: null, over: false,
+  const s = { kind, seats, mem, pl: settings.plOnly !== false, langs: {}, same: {}, mode: { milion: settings.milionMode, czolko: settings.remote ? 'reszta' : settings.czolkoMode, panstwa: settings.panstwaMode }[kind], endAt: null, heroIdx: -1, no: 0, total: null, over: false,
     pts: Object.fromEntries(seats.map((id) => [id, 0])) };
   if (kind === 'zdanie') {
     s.deck = shuffle(TEXT.odpowiedzi); s.discard = []; s.swapped = [];
@@ -77,9 +77,9 @@ function newCard(s) {
   } else if (s.kind === 'czolko') {
     s.words = []; s.word = drawWord(s.mem); s.lastAt = 0; s.lastBy = null; s.tilt = false;
   } else if (s.kind === 'panstwa') {
-    s.letter = draw(s.mem, 'litera', LETTERS);
+    do s.letter = draw(s.mem, 'litera', LETTERS); while (s.letter === 'Ł' && !s.pl); // Ł tylko, gdy wszyscy grają po polsku
     s.cats = CATS[s.mode] || CATS.klasyk;
-    s.texts = {}; s.fin = []; s.bad = {}; s.endAt = Date.now() + LIMIT_MS + GRACE_MS;
+    s.texts = {}; s.fin = []; s.bad = {}; s.same = {}; s.endAt = Date.now() + LIMIT_MS + GRACE_MS;
   } else {
     s.text = draw(s.mem, 'zdania', TEXT.zdania);
     s.need = gaps(s.text);
@@ -193,10 +193,12 @@ function toCheck(s) { s.endAt = null; s.stage = 'check'; }
 function groups(s, i) {
   const by = new Map();
   for (const id of s.seats) {
-    const text = (s.texts[id] || [])[i]; const k = norm(text);
+    const text = (s.texts[id] || [])[i]; let k = norm(text); const own = k;
     if (!k) continue;
-    if (!by.has(k)) by.set(k, { key: k, text: text.trim(), ids: [] });
-    by.get(k).ids.push(id);
+    while (s.same[i + ':' + k]) k = s.same[i + ':' + k]; // to samo słowo w innym języku
+    if (!by.has(k)) by.set(k, { key: k, text: text.trim(), ids: [], texts: [] });
+    const g = by.get(k); g.ids.push(id);
+    if (!g.texts.some((t) => norm(t.text) === own)) g.texts.push({ text: text.trim(), lang: s.langs[id] || 'pl' });
   }
   const list = [...by.values()];
   for (const g of list) {
@@ -215,6 +217,7 @@ function panstwa(s, id, isHost, m, live) {
   if (m.a === 'draft' && s.stage === 'answer' && okCat && m.no === s.no && m.l === s.letter) {
     s.texts[id] = s.texts[id] || s.cats.map(() => '');
     s.texts[id][i] = String(m.v || '').slice(0, 40);
+    s.langs[id] = m.lang || 'pl';
   } else if (m.a === 'stop' && s.stage === 'answer' && !s.fin.includes(id)) {
     const full = s.cats.every((_, k) => norm((s.texts[id] || [])[k]));
     if (!s.fin.length && !full) return 'STOP dopiero, gdy wypełnisz wszystkie pola.';
@@ -226,6 +229,12 @@ function panstwa(s, id, isHost, m, live) {
     if (!g || g.ids.includes(id)) return null;
     const k = i + ':' + g.key;
     s.bad[k] = g.votes.includes(id) ? g.votes.filter((x) => x !== id) : [...g.votes, id];
+  } else if (m.a === 'same' && s.stage === 'check' && okCat) {
+    const list = groups(s, i); const [g, h] = [m.k1, m.k2].map((k) => list.find((x) => x.key === k));
+    // łączymy tylko odpowiedzi z różnych języków, obie na dobrą literę
+    if (!g || !h || g === h || !g.letter || !h.letter || g.texts.some((t) => h.texts.some((u) => u.lang === t.lang))) return null;
+    s.same[i + ':' + h.key] = g.key;
+    s.bad[i + ':' + g.key] = [...new Set([...g.votes, ...h.votes])].filter((x) => !g.ids.includes(x) && !h.ids.includes(x));
   } else if (!isHost) return null;
   else if (m.a === 'next' && s.stage === 'check') {
     for (const p of s.seats) gainPts(s, p, s.cats.reduce((n, _, k) => n + groups(s, k).filter((g) => g.ids.includes(p)).reduce((a, g) => a + g.pts, 0), 0));
