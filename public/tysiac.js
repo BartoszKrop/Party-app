@@ -9,7 +9,6 @@
   const setup = { names: ['', '', ''], barrel: 800 };
   let draft = fresh();
   function fresh() { return { d: null, bid: 100, made: null, pts: [] }; }
-  const round10 = (v) => Math.round((Number(v) || 0) / 10) * 10;
 
   // wyniki liczymy od zera z listy rozdań, więc „Cofnij” po prostu usuwa ostatnie
   function replay() {
@@ -17,7 +16,7 @@
     const rows = game.rounds.map((r) => total.map((score, i) => {
       if (i === r.d) total[i] += r.made ? r.bid : -r.bid;
       else if (!game.barrel || score < game.barrel) { // na beczce punkty zdobywa się tylko grając
-        total[i] += round10(r.pts[i]);
+        total[i] += Number(r.pts[i]) || 0;
         if (game.barrel) total[i] = Math.min(total[i], game.barrel);
       }
       return { total: total[i], diff: total[i] - score };
@@ -46,7 +45,7 @@
     const form = `<div class="card"><div class="lbl">Kto grał?</div><div class="seg wrap">${game.names.map((n, i) => `<button data-td="${i}" class="${draft.d === i ? 'sel' : ''}">${who(i)}</button>`).join('')}</div>
       <div class="lbl">Ile zadeklarował?</div><div class="tbid"><button data-tbid="-10" aria-label="Mniej">−</button><b>${draft.bid}</b><button data-tbid="10" aria-label="Więcej">+</button></div>
       <div class="seg"><button data-tmade="1" class="${draft.made === true ? 'sel' : ''}">Ugrał</button><button data-tmade="0" class="${draft.made === false ? 'sel' : ''}">Nie ugrał</button></div>
-      <div class="lbl">Punkty pozostałych (zaokrągli się do 10)</div>${game.names.map((n, i) => (i === draft.d ? '' : `<label class="tpts" data-key="p${i}"><span>${who(i)}</span>${game.barrel && total[i] >= game.barrel ? '<small>na beczce</small>' : `<input data-tpts="${i}" type="text" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="0">`}</label>`)).join('')}
+      <div class="lbl">Punkty pozostałych</div>${game.names.map((n, i) => (i === draft.d ? '' : `<label class="tpts" data-key="p${i}"><span>${who(i)}</span>${game.barrel && total[i] >= game.barrel ? '<small>na beczce</small>' : `<input data-tpts="${i}" type="text" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="0">`}</label>`)).join('')}
       <button class="btn" id="tadd" ${draft.d === null || draft.made === null ? 'disabled' : ''}>Zapisz rozdanie</button></div>`;
     return `${head}${table}${form}${undo}<button class="btn ghost" id="tnew">Nowa gra</button>`;
   }
