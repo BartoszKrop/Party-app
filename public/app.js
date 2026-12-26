@@ -54,7 +54,7 @@
   const META = {
     fala: [2, 16, 15], milion: [3, 16, 15], zdanie: [3, 10, 25], czolko: [2, 16, 10], panstwa: [2, 10, 15], nuta: [2, 16, 10],
     pytania: [4, 16, 10], slowa: [4, 16, 10], wilkolak: [6, 16, 20], czarne: [2, 16, 10], kalambury: [3, 16, 15], ranking: [3, 16, 10],
-    stol: [5, 10, 30], agenci: [4, 16, 20], kontakt: [3, 10, 15],
+    stol: [5, 10, 30], agenci: [4, 16, 20], kontakt: [3, 10, 15], tysiac: [2, 4, 40],
     makao: [2, 8, 10], pan: [2, 4, 10], kent: [4, 10, 15], oszust: [3, 8, 15], duren: [2, 6, 15], piotrus: [2, 8, 5],
   };
   const UI = window.UI;
@@ -73,7 +73,7 @@
   const PARTY = ['nuta', 'fala', 'zdanie', 'milion', 'czolko', 'panstwa', 'pytania', 'slowa', 'wilkolak', 'czarne', 'kalambury', 'ranking', 'stol', 'agenci', 'kontakt'];
   // każda gra ma swój kolor: kafelek, nagłówek, zakryta karta
   const TINT = { nuta: '#c3e65a', fala: '#3ed6c4', zdanie: '#ff7a70', milion: '#ffd166', czolko: '#ffa24d', panstwa: '#7cb3ff', pytania: '#a78bff', slowa: '#f79be0', wilkolak: '#a9b4e8',
-    czarne: '#ff7a70', kalambury: '#6fdc8c', ranking: '#ffd166', stol: '#ffa24d', agenci: '#7cb3ff', kontakt: '#3ed6c4' };
+    czarne: '#ff7a70', kalambury: '#6fdc8c', ranking: '#ffd166', stol: '#ffa24d', agenci: '#7cb3ff', kontakt: '#3ed6c4', tysiac: '#ffd166' };
   const tint = (g) => `--c:${TINT[g] || '#5fd6a0'}`;
   let howMany = 0; // filtr „ile was jest”, 0 = bez filtra
 
@@ -81,7 +81,7 @@
   let state = null;     // ostatni stan pokoju z serwera, w moim języku
   let raw = null;       // ten sam stan prosto z serwera
   let me = null;        // moje id
-  let screen = 'hub';   // hub | join (poza pokojem)
+  let screen = 'hub';   // hub | join | tysiac (poza pokojem)
   let pickedGame = 'pytania';
   let joinOnly = false; // wejście z kodem: bez wyboru gry
   let err = ''; let errAt = '';
@@ -229,8 +229,8 @@
 
   // ---------- widoki poza pokojem ----------
   const fits = (g) => !howMany || (howMany >= META[g][0] && (howMany <= META[g][1]));
-  const shortName = (g) => (g === 'kontakt' ? 'Kontakt' : GAMES[g].short || GAMES[g].name);
-  const tile = (g) => `<button class="gt ${CARDS.includes(g) ? 'c-card' : 'c-party'}" style="${tint(g)}" ${g === 'kontakt' ? 'data-rules="kontakt"' : `data-go="join" data-game="${g}"`}><span class="ic">${UI.icon(g)}</span><b>${esc(shortName(g))}</b>${metaLine(g)}</button>`;
+  const shortName = (g) => (g === 'kontakt' ? 'Kontakt' : g === 'tysiac' ? 'Tysiąc' : GAMES[g].short || GAMES[g].name);
+  const tile = (g) => `<button class="gt ${CARDS.includes(g) || g === 'tysiac' ? 'c-card' : 'c-party'}" style="${tint(g)}" ${g === 'kontakt' ? 'data-rules="kontakt"' : g === 'tysiac' ? 'data-go="tysiac"' : `data-go="join" data-game="${g}"`}><span class="ic">${UI.icon(g)}</span><b>${esc(shortName(g))}</b>${metaLine(g)}</button>`;
   function hub() {
     const sec = (label, list) => { const l = list.filter(fits); return l.length ? `<h2 class="group">${label}</h2><div class="grid3">${l.map(tile).join('')}</div>` : ''; };
     return `
@@ -239,7 +239,7 @@
       <button class="btn" id="havecode">Mam kod, dołączam</button>
       <div class="lbl">Ile was jest?</div>
       <div class="chips">${[0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((n) => `<button data-many="${n}" class="${howMany === n ? 'sel' : ''}">${n === 0 ? 'Wszystkie' : n === 11 ? '11+' : n}</button>`).join('')}</div>
-      ${sec('Imprezowe', PARTY)}${sec('Karciane', CARDS)}${L.bar()}`;
+      ${sec('Imprezowe', PARTY)}${sec('Karciane', [...CARDS, 'tysiac'])}${L.bar()}`;
   }
 
   const fieldErr = (at) => (err && errAt === at ? `<div class="err" role="alert">${esc(err)}</div>` : '');
@@ -329,6 +329,29 @@
     if (document.activeElement) document.activeElement.blur();
     rulesScroll = window.scrollY; rulesFor = g; render(); window.scrollTo(0, 0);
   }
+  function closeRules() { rulesFor = null; render(); window.scrollTo(0, rulesScroll); }
+
+  // Gest „wstecz” (przeciągnięcie od krawędzi) nie zamyka apki, tylko cofa o jeden ekran w środku.
+  // W historii trzymamy jeden dodatkowy wpis, dopóki jest skąd się cofać.
+  let guarded = false;
+  function guard() {
+    if (guarded || TV || !(state || rulesFor || screen !== 'hub')) return;
+    history.pushState({ pa: 1 }, ''); guarded = true;
+  }
+  async function goBack() {
+    guarded = false;
+    const sheet = document.querySelector('.sheetbg:not(.out)');
+    if (sheet) { sheet.click(); guard(); return; }
+    if (rulesFor) { closeRules(); guard(); return; }
+    if (!state) {
+      if (screen === 'hub') { history.back(); return; } // nie ma już dokąd wracać: zwykłe wyjście ze strony
+      screen = 'hub'; joinOnly = false; err = ''; render(); guard(); return;
+    }
+    guard();
+    if (running() || await FX.ask('Wyjść z pokoju?', { danger: true, ok: 'Wyjdź' })) leave(); // w trakcie gry pyta samo leave()
+  }
+  window.addEventListener('popstate', goBack);
+  document.addEventListener('click', () => setTimeout(guard), true); // po dotknięciu przeglądarka na pewno zapamięta wpis
 
   // trzy najlepsze osoby wjeżdżają od trzeciego miejsca do pierwszego
   function podium(rows) { // [{ id, score, extra }]
@@ -923,8 +946,8 @@
     if (rulesFor) html = rules();
     else if (TV) html = tvView();
     else if (state) html = { lobby, play, vote: votePhase, result: resultPhase, night: wNight, day: wDay, wvote: wVote, wlynch: wLynch, wend: wEnd, show: showPhase }[state.phase]();
-    else html = { hub, join }[screen]();
-    const shown = rulesFor || (state ? state.settings.game : screen === 'join' && !joinOnly ? pickedGame : '');
+    else html = { hub, join, tysiac: () => window.Tysiac.view({ esc, mark: L.mark, icon: UI.icon }) }[screen]();
+    const shown = rulesFor || (state ? state.settings.game : screen === 'tysiac' ? 'tysiac' : screen === 'join' && !joinOnly ? pickedGame : '');
     document.body.style.setProperty('--c', shown ? TINT[shown] || '#5fd6a0' : '#bba6ff');
     document.body.classList.toggle('tv', TV);
     const czolko = state && state.phase === 'show' && state.s && state.s.kind === 'czolko' && state.s.stage !== 'reveal';
@@ -938,8 +961,10 @@
     if (scr !== wasScreen) { wasScreen = scr; window.scrollTo(0, 0); }
     if (rulesFor) document.getElementById('rulesbody').innerHTML = L.rules(rulesFor);
     bind();
+    if (!rulesFor && !TV && !state && screen === 'tysiac') window.Tysiac.bind($app, { render, ask: FX.ask, back: () => { screen = 'hub'; render(); window.scrollTo(0, 0); } });
     if (cards) { window.CardsUI.bind($app, cardsCtx()); FX.fly($app, prevSpots); }
     if (!rulesFor && !TV && state && state.phase === 'show' && state.s && ROUNDS.includes(state.s.kind)) window.PartyUI.bind($app, cardsCtx());
+    guard();
     FX.countUp($app);
     fitWords();
   }
@@ -960,7 +985,7 @@
     const each = (attr, fn) => all('[data-' + attr + ']', (b) => { b.onclick = () => fn(b.dataset[attr], b); });
     all('[data-go]', (b) => { b.onclick = () => { screen = b.dataset.go; if (b.dataset.game) { pickedGame = b.dataset.game; joinOnly = false; } err = ''; render(); }; });
     each('rules', (g) => openRules(g));
-    for (const id of ['rulesback', 'rulesback2']) on(id, () => { rulesFor = null; render(); window.scrollTo(0, rulesScroll); });
+    for (const id of ['rulesback', 'rulesback2']) on(id, closeRules);
     const lg = document.getElementById('lang');
     if (lg) lg.onchange = () => L.set(lg.value);
     on('havecode', () => { joinOnly = true; screen = 'join'; err = ''; render(); });

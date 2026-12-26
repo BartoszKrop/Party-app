@@ -542,6 +542,24 @@ body.tv .bigtime{font-size:96px}
 body.tv .dial{max-height:55vh}
 @media (max-width:700px){.tvcols{grid-template-columns:1fr}}
 
+/* ---------- Tysiąc: tabelka ---------- */
+.tname{display:block;margin-bottom:var(--s2)}
+.ttab{width:100%;border-collapse:collapse;table-layout:fixed;text-align:center;font-variant-numeric:tabular-nums}
+.ttab th,.ttab td{padding:var(--s1) 2px;border-bottom:1px solid var(--line);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ttab th{font-size:var(--fs-s)}
+.ttab th:first-child,.ttab td:first-child{width:28px;color:var(--mut);font-size:var(--fs-s)}
+.ttab td b{display:block}
+.ttab td small{display:block;font-size:11px}
+.ttab td.won{background:#d9f6e8}.ttab td.lost{background:#ffdfe3}
+.ttab tfoot td{border-top:var(--edge);border-bottom:0;font-size:var(--fs-l)}
+.ttab td.barrel{background:var(--warn)}
+.tbid{display:flex;align-items:center;justify-content:center;gap:var(--s4);margin-bottom:var(--s2)}
+.tbid button{width:var(--btn);height:var(--btn);border:var(--edge);border-radius:var(--r);background:var(--card);font-size:var(--fs-l);font-weight:800;cursor:pointer}
+.tbid b{min-width:3ch;text-align:center;font:800 var(--fs-xl) Bricolage,system-ui,sans-serif}
+.tpts{display:flex;align-items:center;gap:var(--s3);margin-bottom:var(--s2)}
+.tpts span{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tpts input{width:96px;text-align:center}
+
 /* ---------- przejścia ---------- */
 .enter{animation:enter .25s ease-out}
 .deal{animation:deal .38s cubic-bezier(.2,.8,.3,1) backwards}
