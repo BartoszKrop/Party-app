@@ -46,7 +46,7 @@
     const form = `<div class="card"><div class="lbl">Kto grał?</div><div class="seg wrap">${game.names.map((n, i) => `<button data-td="${i}" class="${draft.d === i ? 'sel' : ''}">${who(i)}</button>`).join('')}</div>
       <div class="lbl">Ile zadeklarował?</div><div class="tbid"><button data-tbid="-10" aria-label="Mniej">−</button><b>${draft.bid}</b><button data-tbid="10" aria-label="Więcej">+</button></div>
       <div class="seg"><button data-tmade="1" class="${draft.made === true ? 'sel' : ''}">Ugrał</button><button data-tmade="0" class="${draft.made === false ? 'sel' : ''}">Nie ugrał</button></div>
-      ${draft.d === null ? '' : `<div class="lbl">Punkty pozostałych (zaokrągli się do 10)</div>${game.names.map((n, i) => (i === draft.d ? '' : `<label class="tpts" data-key="p${i}"><span>${who(i)}</span>${game.barrel && total[i] >= game.barrel ? '<small>na beczce</small>' : `<input data-tpts="${i}" type="text" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="0">`}</label>`)).join('')}`}
+      <div class="lbl">Punkty pozostałych (zaokrągli się do 10)</div>${game.names.map((n, i) => (i === draft.d ? '' : `<label class="tpts" data-key="p${i}"><span>${who(i)}</span>${game.barrel && total[i] >= game.barrel ? '<small>na beczce</small>' : `<input data-tpts="${i}" type="text" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="0">`}</label>`)).join('')}
       <button class="btn" id="tadd" ${draft.d === null || draft.made === null ? 'disabled' : ''}>Zapisz rozdanie</button></div>`;
     return `${head}${table}${form}${undo}<button class="btn ghost" id="tnew">Nowa gra</button>`;
   }
