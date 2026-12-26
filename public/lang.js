@@ -877,7 +877,7 @@ window.DICT = [
   ["Więcej", "More", "Mehr"],
   ["Ugrał", "Made it", "Geschafft"],
   ["Nie ugrał", "Failed", "Nicht geschafft"],
-  ["Punkty pozostałych (zaokrągli się do 10)", "The others’ points (rounded to 10)", "Punkte der anderen (auf 10 gerundet)"],
+  ["Punkty pozostałych", "The others’ points", "Punkte der anderen"],
   ["na beczce", "on the barrel", "auf dem Fass"],
   ["beczka", "barrel", "Fass"],
   ["Zapisz rozdanie", "Save the deal", "Runde speichern"],
