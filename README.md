@@ -11,6 +11,7 @@ Mini hubik gier imprezowych, każdy gra na swoim telefonie.
 - **Okrągły Stół** – ukryte role (Merlin, Parsifal, Zabójca, Morgana, Mordred, Oberon), misje i sabotaż, 5–10 osób. Głosowanie na skład na głos.
 - **Tajni agenci** – dwie drużyny, plansza 25 słów, kapitanowie widzą klucz. Od 4 osób.
 - **Kontakt** – tylko zasady (strona w aplikacji).
+- **Tysiąc** – tabelka do zapisywania wyników na jednym telefonie (2–4 graczy, beczka od 800 lub 880 albo bez). Bez pokoju i serwera, zapis zostaje w telefonie (`public/tysiac.js`).
 
 Rundowe (logika w `party.js`, widok w `public/partyui.js`):
 - **Na jednej fali** – ukryty punkt na skali i jedno skojarzenie (`data/fala.json`: `[lewy, prawy]`).
