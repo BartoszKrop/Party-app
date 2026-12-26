@@ -882,4 +882,9 @@ window.DICT = [
   ["beczka", "barrel", "Fass"],
   ["Zapisz rozdanie", "Save the deal", "Runde speichern"],
   ["Zacząć od nowa? Obecna tabelka zniknie.", "Start over? The current score sheet will be lost.", "Neu anfangen? Die aktuelle Tabelle geht verloren."],
+  ["przed czy po, starsza czy nowsza", "before or after, older or newer", "davor oder danach, älter oder neuer"],
+  ["Twój rok albo do 4 lat później", "your year or up to 4 years later", "dein Jahr oder bis zu 4 Jahre später"],
+  ["pomyłka najwyżej o 2 lata", "off by 2 years at most", "höchstens 2 Jahre daneben"],
+  ["kto to śpiewa", "who sings it", "wer singt das"],
+  ["nazwa piosenki", "name of the song", "Name des Liedes"],
 ];
