@@ -50,7 +50,7 @@ function place(s, id, i) { // zakreślone w tej rundzie pole można przestawić,
 }
 
 // kategorie, które można łączyć: skąd, z jakich lat, jaki styl
-const POOLS = { swiat: SONGS.swiat, pl: SONGS.pl, mix: [...SONGS.swiat, ...SONGS.pl] };
+const POOLS = { swiat: SONGS.swiat, pl: SONGS.pl, mix: [...SONGS.swiat, ...SONGS.pl], bajki: SONGS.bajki, seriale: SONGS.seriale, tiktok: SONGS.tiktok };
 const ERAS = { mix: [0, 9999], stare: [0, 1989], srednie: [1990, 2009], nowe: [2010, 9999] };
 const STYLES = ['mix', 'rock', 'taniec', 'pop'];
 function songsFor(o) {
@@ -132,7 +132,14 @@ function newRound(s) {
     type = s.bag.splice(crypto.randomInt(s.bag.length), 1)[0];
   }
   Object.assign(s, { stage: 'load', q: { type }, song: null, audio: null, thanYear: null, played: false, misses: 0, down: 0, offline: false });
-  look(s);
+  const pre = s.pre; s.pre = null;
+  if (pre && pre.hit) { s.find = null; return ready(s, pre.song, pre.hit); } // piosenka znaleziona w tle
+  if (!(pre && s.find)) look(s); // szukanie w tle jeszcze trwa: czekamy na nie
+}
+// następnej piosenki szukamy już w czasie oglądania wyników
+function prefetch(s) {
+  if (s.over || (s.mode !== 'bingo' && s.no >= s.total)) return;
+  s.misses = 0; s.down = 0; s.pre = {}; look(s);
 }
 function nextSong(s) {
   const [artist, title, year] = draw(s.mem, s.songs);
@@ -164,6 +171,10 @@ function look(s) { s.find = { ...nextSong(s), n: (s.finds = (s.finds || 0) + 1) 
 function found(s, m) {
   if (!s.find || m.n !== s.find.n) return;
   const { n, ...song } = s.find; const hit = m.list ? hitOf(m.list, song) : null;
+  if (s.stage === 'reveal') { // szukanie w tle: nieudane zostawiamy na zwykłą rundę
+    s.find = null; s.pre = hit ? { song, hit } : null;
+    return;
+  }
   if (hit) { s.find = null; return ready(s, song, hit); }
   if (m.list) s.misses += 1; else s.down += 1;
   if (s.misses >= TRIES || s.down >= 2) { s.find = null; s.stage = 'fail'; s.offline = s.down > 0; } else look(s);
@@ -203,6 +214,7 @@ function setPts(s, id, n) {
 function reveal(s) {
   for (const [id, v] of Object.entries(s.ans)) setPts(s, id, score(s, v));
   s.stage = 'reveal';
+  prefetch(s);
 }
 function settle(s, live) {
   if (s.over || s.stage !== 'answer' || !Object.keys(s.ans).length) return;
@@ -221,7 +233,7 @@ function action(s, id, isHost, m, live, next) {
   else if (m.a === 'mark' && s.mode === 'bingo' && s.stage === 'reveal' && !s.over && s.gain[id]) {
     if (s.boards[id][m.i] === s.color && (!s.marks[id][m.i] || s.placed[id] === m.i)) place(s, id, m.i);
   } else if (!isHost) return null;
-  else if (m.a === 'found' && s.stage === 'load') found(s, m);
+  else if (m.a === 'found' && (s.stage === 'load' || s.stage === 'reveal')) found(s, m);
   else if (m.a === 'retry' && s.stage === 'fail') { Object.assign(s, { stage: 'load', misses: 0, down: 0, offline: false }); look(s); }
   else if (m.a === 'reroll' && answer && !Object.keys(s.ans).length) {
     if (s.mode === 'bingo') { Object.assign(s, { stage: 'load', q: { type: s.q.type }, song: null, audio: null, played: false, misses: 0, down: 0 }); look(s); } // kolor zostaje

@@ -11,7 +11,11 @@ const DECKS = { pl: require('./data/cah-pl.json'), en: require('./data/cah.json'
 const cardsOf = (s) => DECKS[s.deckName];
 const CATS = require('./data/panstwa.json');
 // Czółko korzysta z haseł do kalamburów (bez powtórek między kategoriami)
-const WORDS = [...new Map(require('./data/kalambury.json').flatMap((c) => c.w.map((word) => [word, { cat: c.cat, word }]))).values()];
+const LEVELS = require('./data/levels.json');
+const levelOf = (w) => (LEVELS.easy.includes(w) ? 1 : LEVELS.hard.includes(w) ? 3 : 2);
+const WORDS = [...new Map(require('./data/kalambury.json').flatMap((c) => c.w.map((word) => [word, { cat: c.cat, word, level: levelOf(word) }]))).values()];
+const WORD_CATS = [...new Set(WORDS.map((w) => w.cat))];
+const SPIN_MS = 3000; // bęben z literą w Państwach-miastach
 
 const PARTY_GAMES = ['fala', 'milion', 'zdanie', 'czolko', 'panstwa', 'nuta'];
 const LETTERS = [...'ABCDEFGHIJKLŁMNOPRSTUWZ'];
@@ -38,7 +42,11 @@ function draw(mem, key, list) {
   if (!mem[key] || !mem[key].length) mem[key] = shuffle(list.map((_, i) => i));
   return list[mem[key].pop()];
 }
-const drawWord = (mem) => draw(mem, 'czolko', WORDS); // wspólna pula Czółka i Kalamburów
+// wspólna pula Czółka i Kalamburów; cat i level zawężają ('' / 0 = wszystko)
+function drawWord(mem, cat, level) {
+  const list = WORDS.filter((w) => (!cat || w.cat === cat) && (!level || w.level === level));
+  return draw(mem, 'czolko:' + (cat || '') + (level || ''), list.length ? list : WORDS);
+}
 const gaps = (t) => Math.max(1, t.split('____').length - 1);
 
 function start(kind, ids, mem, settings) {
@@ -49,11 +57,24 @@ function start(kind, ids, mem, settings) {
   if (kind === 'zdanie') {
     s.deckName = DECKS[settings.zdanieDeck] ? settings.zdanieDeck : 'pl'; s.deck = shuffle(cardsOf(s).odpowiedzi); s.discard = []; s.swapped = [];
     s.hands = Object.fromEntries(seats.map((id) => [id, []]));
-  } else if (kind === 'panstwa') s.total = 5;
+  } else if (kind === 'panstwa') {
+    s.total = [3, 5, 8].includes(settings.panstwaRounds) ? settings.panstwaRounds : 5;
+    s.extra = (settings.panstwaCats || []).slice(0, 6);
+  }
   else if (kind === 'nuta') { const err = nuta.setup(s, settings); if (err) return err; }
-  else {
+  else if (kind === 'fala' && settings.falaMode === 'teams' && seats.length >= 4) {
+    // drużyny: miejsca na przemian, więc podpowiadają raz jedni, raz drudzy
+    s.teams = Object.fromEntries(seats.map((id, i) => [id, i % 2 ? 'b' : 'a']));
+    s.teamPts = { a: 0, b: 0 };
+    s.total = Math.max(6, seats.length + (seats.length % 2));
+  } else {
     s.each = kind !== 'czolko' && seats.length <= 4 ? 2 : 1;
     s.total = seats.length * s.each;
+  }
+  if (kind === 'czolko') {
+    s.time = [30, 60, 90].includes(settings.czolkoTime) ? settings.czolkoTime * 1000 : GUESS_MS;
+    s.cat = WORD_CATS.includes(settings.czolkoCat) ? settings.czolkoCat : '';
+    s.level = [1, 2, 3].includes(settings.level) ? settings.level : 0;
   }
   nextRound(s);
   return s;
@@ -63,6 +84,11 @@ function addSeat(s, id) {
   if (s.over || s.seats.includes(id) || s.seats.length >= MAX[s.kind]) return;
   s.seats.push(id);
   s.pts[id] = 0;
+  if (s.teams) {
+    const n = (t) => Object.values(s.teams).filter((x) => x === t).length;
+    s.teams[id] = n('a') <= n('b') ? 'a' : 'b';
+    s.pts[id] = s.teamPts[s.teams[id]];
+  }
   if (s.each) s.total += s.each;
   if (s.kind === 'zdanie') { s.hands[id] = []; refill(s); }
   if (s.kind === 'nuta') nuta.join(s, id);
@@ -80,11 +106,11 @@ function newCard(s) {
     s.type = s.mode === 'milion' || s.mode === 'dycha' ? s.mode : (s.no % 2 ? 'milion' : 'dycha');
     s.text = draw(s.mem, s.type, DEALS[s.type]);
   } else if (s.kind === 'czolko') {
-    s.words = []; s.word = drawWord(s.mem); s.lastAt = 0; s.lastBy = null; s.tilt = false;
+    s.words = []; s.word = drawWord(s.mem, s.cat, s.level); s.lastAt = 0; s.lastBy = null; s.tilt = false;
   } else if (s.kind === 'panstwa') {
     do s.letter = draw(s.mem, 'litera', LETTERS); while (s.letter === 'Ł' && !s.pl); // Ł tylko, gdy wszyscy grają po polsku
-    s.cats = CATS[s.mode] || CATS.klasyk;
-    s.texts = {}; s.fin = []; s.bad = {}; s.same = {}; s.endAt = Date.now() + LIMIT_MS + GRACE_MS;
+    s.cats = [...(CATS[s.mode] || CATS.klasyk), ...(s.extra || [])];
+    s.texts = {}; s.fin = []; s.bad = {}; s.same = {}; s.ci = 0; s.endAt = Date.now() + SPIN_MS + LIMIT_MS + GRACE_MS;
   } else {
     s.text = draw(s.mem, 'zdania-' + s.deckName, cardsOf(s).zdania);
     s.need = gaps(s.text);
@@ -100,6 +126,7 @@ function refill(s) {
   }
 }
 function nextRound(s, live) {
+  if (s.teams) s.side = null;
   // bohaterem nie zostaje ktoś rozłączony, jeśli jest ktoś inny
   for (let k = 0; k < s.seats.length; k++) {
     s.heroIdx = (s.heroIdx + 1) % s.seats.length;
@@ -113,7 +140,24 @@ function nextRound(s, live) {
 }
 function gainPts(s, id, n) { if (n) { s.gain[id] = n; s.pts[id] += n; } }
 
+// drużynowa fala: nasi celują jedną wskazówką, przeciwnicy obstawiają stronę
+function revealTeams(s) {
+  const t = s.teams[heroId(s)]; const o = t === 'a' ? 'b' : 'a';
+  const v = s.ans.team;
+  const d = Math.abs(v - s.target);
+  const n = d <= 4 ? 4 : d <= 11 ? 3 : d <= 18 ? 2 : 0;
+  const bonus = n < 4 && s.side && (s.side === 1 ? s.target > v : s.target < v) ? 1 : 0;
+  s.teamPts[t] += n; s.teamPts[o] += bonus;
+  for (const id of s.seats) {
+    const got = s.teams[id] === t ? n : bonus;
+    if (got) s.gain[id] = got;
+    s.pts[id] = s.teamPts[s.teams[id]];
+  }
+  s.stage = 'reveal';
+  if (s.no >= s.total) s.over = true;
+}
 function reveal(s) {
+  if (s.teams) return revealTeams(s);
   if (s.kind === 'fala') {
     const got = [];
     for (const [id, v] of Object.entries(s.ans)) {
@@ -150,7 +194,7 @@ function reveal(s) {
 // ---------- Czółko ----------
 function endGuessing(s) {
   // hasło przerwane przez zegar też trafia na listę, bo ktoś mógł zdążyć w ostatniej chwili
-  if (s.endAt - Date.now() <= GUESS_MS) s.words.push({ word: s.word.word, ok: false, late: true });
+  if (s.endAt - Date.now() <= s.time) s.words.push({ word: s.word.word, ok: false, late: true });
   s.endAt = null;
   s.stage = 'reveal';
   gainPts(s, heroId(s), s.words.filter((w) => w.ok).length);
@@ -166,18 +210,21 @@ function fixWord(s, i) {
 }
 function czolko(s, id, isHost, m, live) {
   const hero = heroId(s) === id;
-  if (m.a === 'go' && s.stage === 'ready' && hero) {
+  // kategorię można zmienić tuż przed rundą
+  if (m.a === 'cat' && s.stage === 'ready' && (hero || isHost) && (m.v === '' || WORD_CATS.includes(m.v))) {
+    s.cat = m.v; s.word = drawWord(s.mem, s.cat, s.level);
+  } else if (m.a === 'go' && s.stage === 'ready' && hero) {
     s.stage = 'go'; s.tilt = m.tilt === true && s.mode !== 'reszta';
-    s.endAt = Date.now() + COUNT_MS + GUESS_MS;
+    s.endAt = Date.now() + COUNT_MS + s.time;
   } else if (m.a === 'word' && s.stage === 'go' && typeof m.ok === 'boolean') {
     // n chroni przed podwójnym zaliczeniem, gdy dwie osoby klikną naraz
-    if (m.n !== s.words.length || s.endAt - Date.now() > GUESS_MS) return null;
+    if (m.n !== s.words.length || s.endAt - Date.now() > s.time) return null;
     // zgadujący sam zalicza tylko kiwnięciem telefonu przy czole
     if (hero && m.ok && s.seats.length > 1 && s.mode === 'reszta') return null;
     if (s.lastBy && s.lastBy !== id && Date.now() - s.lastAt < ECHO_MS) return null;
     s.lastBy = id; s.lastAt = Date.now();
     s.words.push({ word: s.word.word, ok: m.ok });
-    s.word = drawWord(s.mem);
+    s.word = drawWord(s.mem, s.cat, s.level);
   } else if (m.a === 'end' && s.stage === 'go' && (hero || isHost)) endGuessing(s);
   else if (m.a === 'skip' && isHost) {
     if (s.stage === 'go') endGuessing(s);
@@ -192,25 +239,28 @@ function czolko(s, id, isHost, m, live) {
 // ---------- Państwa-miasta ----------
 const norm = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
 // „Świnia” pasuje do S, ale „Łódź” nie pasuje do L
-const firstLetter = (t) => norm(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').charAt(0).toUpperCase();
+const bare = (t) => norm(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/\s+/g, ' ').trim();
+const firstLetter = (t) => bare(t).charAt(0).toUpperCase();
+// klucz porównania: bez ogonków, kropek i myślników („Świnia” = „swinia.”)
+const same = (t) => bare(t).replace(/ł/g, 'l').replace(/ß/g, 'ss');
 const anyText = (s) => Object.values(s.texts).some((a) => a.some((t) => norm(t)));
-function toCheck(s) { s.endAt = null; s.stage = 'check'; }
+function toCheck(s) { s.endAt = null; s.stage = 'check'; s.ci = 0; }
 // odpowiedzi pogrupowane po treści, z punktami 15 / 10 / 5 / 0
 function groups(s, i) {
   const by = new Map();
   for (const id of s.seats) {
-    const text = (s.texts[id] || [])[i]; let k = norm(text); const own = k;
+    const text = (s.texts[id] || [])[i]; let k = same(text); const own = k;
     if (!k) continue;
     while (s.same[i + ':' + k]) k = s.same[i + ':' + k]; // to samo słowo w innym języku
     if (!by.has(k)) by.set(k, { key: k, text: text.trim(), ids: [], texts: [] });
     const g = by.get(k); g.ids.push(id);
-    if (!g.texts.some((t) => norm(t.text) === own)) g.texts.push({ text: text.trim(), lang: s.langs[id] || 'pl' });
+    if (!g.texts.some((t) => same(t.text) === own)) g.texts.push({ text: text.trim(), lang: s.langs[id] || 'pl' });
   }
   const list = [...by.values()];
   for (const g of list) {
     g.votes = [...(s.bad[i + ':' + g.key] || [])];
     const judges = s.seats.length - g.ids.length;
-    g.letter = firstLetter(g.key) === s.letter;
+    g.letter = firstLetter(g.text) === s.letter;
     g.ok = g.letter && !(judges > 0 && g.votes.length > judges / 2);
   }
   const good = list.filter((g) => g.ok).reduce((n, g) => n + g.ids.length, 0);
@@ -242,6 +292,7 @@ function panstwa(s, id, isHost, m, live) {
     s.same[i + ':' + h.key] = g.key;
     s.bad[i + ':' + g.key] = [...new Set([...g.votes, ...h.votes])].filter((x) => !g.ids.includes(x) && !h.ids.includes(x));
   } else if (!isHost) return null;
+  else if (m.a === 'next' && s.stage === 'check' && s.ci < s.cats.length - 1) s.ci += 1;
   else if (m.a === 'next' && s.stage === 'check') {
     for (const p of s.seats) gainPts(s, p, s.cats.reduce((n, _, k) => n + groups(s, k).filter((g) => g.ids.includes(p)).reduce((a, g) => a + g.pts, 0), 0));
     s.stage = 'reveal';
@@ -259,9 +310,24 @@ function expire(s) {
   else s.endAt = null;
 }
 
+// czy gra czeka na ruch tej osoby
+function awaits(s, id) {
+  if (s.over || !s.seats.includes(id)) return false;
+  if (s.kind === 'nuta') return s.stage === 'answer' && s.ans[id] === undefined;
+  if (s.kind === 'czolko') return s.stage === 'ready' && heroId(s) === id;
+  if (s.kind === 'panstwa') return s.stage === 'answer' && !s.fin.includes(id);
+  if (s.stage === 'judge') return heroId(s) === id;
+  if (s.teams) return (s.stage === 'answer' && s.teams[id] === s.teams[heroId(s)] && s.ans.team === undefined) || (s.stage === 'side' && s.teams[id] !== s.teams[heroId(s)]);
+  return s.stage === 'answer' && answering(s).includes(id) && s.ans[id] === undefined;
+}
 // czy wszyscy połączeni już odpowiedzieli
 function settle(s, live) {
   if (s.kind === 'nuta') return nuta.settle(s, live);
+  if (s.teams) {
+    // nikt od przeciwników nie jest połączony: nie ma kto obstawiać
+    if (s.stage === 'side' && !s.seats.some((id) => s.teams[id] !== s.teams[heroId(s)] && live.has(id))) reveal(s);
+    return;
+  }
   if (s.kind === 'czolko') return;
   if (s.kind === 'panstwa') {
     if (s.stage === 'answer' && s.fin.length && s.seats.every((id) => s.fin.includes(id) || !live.has(id))) toCheck(s);
@@ -279,6 +345,16 @@ function action(s, id, isHost, m, live) {
   if (s.kind === 'panstwa') return panstwa(s, id, isHost, m, live);
   if (s.kind === 'nuta') return nuta.action(s, id, isHost, m, live, () => nextRound(s, live));
   const hero = heroId(s) === id;
+  if (s.teams && ['ans', 'side', 'skip'].includes(m.a)) {
+    const mate = s.teams[id] === s.teams[heroId(s)];
+    if (m.a === 'ans' && s.stage === 'answer' && mate && !hero && Number.isInteger(m.v) && m.v >= 0 && m.v <= 100) {
+      s.ans.team = m.v; s.stage = 'side'; settle(s, live);
+    } else if (m.a === 'side' && s.stage === 'side' && !mate && (m.v === 1 || m.v === -1)) { s.side = m.v; reveal(s); }
+    else if (m.a === 'skip' && isHost) {
+      if (s.stage === 'side') reveal(s); else if (s.no >= s.total) s.over = true; else nextRound(s, live);
+    }
+    return null;
+  }
   if (m.a === 'skip') {
     if (!isHost) return null;
     const canReveal = s.stage === 'answer' && Object.keys(s.ans).length && (s.kind !== 'milion' || s.ans[heroId(s)] !== undefined);
@@ -347,6 +423,14 @@ function view(s, me, out) {
     out.scale = s.scale;
     if (hero || shown) out.target = s.target;
     if (shown) out.all = s.ans;
+    if (s.teams) {
+      const mate = s.teams[me] === s.teams[heroId(s)];
+      Object.assign(out, { teams: s.teams, teamPts: s.teamPts, side: s.side,
+        answers: inGame && ((s.stage === 'answer' && mate && !hero) || (s.stage === 'side' && !mate)),
+        aim: s.ans.team === undefined || (s.stage !== 'side' && !shown) ? null : s.ans.team,
+        todo: inGame && !s.over && ((s.stage === 'answer' && mate) || (s.stage === 'side' && !mate)) });
+      if (shown) out.all = {};
+    }
   } else if (s.kind === 'milion') {
     out.type = s.type; out.text = s.text;
     if (shown) out.all = s.ans;
@@ -368,18 +452,19 @@ function viewTimed(s, me, out) {
   if (s.kind === 'czolko') {
     const hero = heroId(s) === me;
     out.heroId = heroId(s);
-    out.words = s.words; out.tilt = s.tilt;
+    out.words = s.words; out.tilt = s.tilt; out.time = s.time;
+    if (s.stage === 'ready') { out.pickCat = s.cat; out.allCats = WORD_CATS; }
     if (s.endAt) out.leftMs = s.endAt - Date.now();
-    if (s.stage === 'go') { out.cat = s.word.cat; if (!hero || s.mode !== 'reszta' || s.seats.length === 1) out.word = s.word.word; }
+    if (s.stage === 'go') { out.cat = s.word.cat; if (me !== 'tv' && (!hero || s.mode !== 'reszta' || s.seats.length === 1)) out.word = s.word.word; }
     out.todo = !s.over && s.stage === 'ready' && hero;
     return;
   }
   out.heroId = null;
-  Object.assign(out, { letter: s.letter, cats: s.cats, done: s.fin, mine: s.texts[me] || [] });
+  Object.assign(out, { letter: s.letter, cats: s.cats, ci: s.ci, done: s.fin, mine: s.texts[me] || [] });
   if (s.endAt) out.leftMs = s.endAt - Date.now() - GRACE_MS;
   out.canReroll = s.stage === 'answer' && !s.fin.length && !anyText(s);
   out.todo = inGame && !s.over && s.stage === 'answer' && !s.fin.includes(me);
   if (s.stage !== 'answer') out.table = s.cats.map((_, i) => groups(s, i));
 }
 
-module.exports = { PARTY_GAMES, drawWord, start, action, view, result, settle, addSeat, expire };
+module.exports = { PARTY_GAMES, WORD_CATS, drawWord, start, action, view, result, settle, addSeat, expire, awaits };

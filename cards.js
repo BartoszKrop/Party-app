@@ -52,11 +52,15 @@ function nextWithCards(s, from) {
   return from;
 }
 
-function start(kind, ids) {
+function start(kind, ids, house) {
   if (ids.length > MAX[kind]) return NAMES[kind] + ': maks. ' + MAX[kind] + ' graczy.';
   const seats = shuffle(ids);
   const s = { kind, seats, turn: 0, hands: {}, log: [], over: false, winner: null, loser: null, moves: 0 };
   for (const id of seats) s.hands[id] = [];
+  // domowe zasady z lobby (domyślnie klasyczne)
+  const h = house || {};
+  if (kind === 'makao') s.rules = { queen: h.makaoQueen !== false, jack: h.makaoJack !== false, kings: h.makaoKings !== false };
+  if (kind === 'pan') s.rules = { takeAll: !!h.panTakeAll };
 
   if (kind === 'makao') {
     const d = shuffle(deck());
@@ -92,16 +96,16 @@ function start(kind, ids) {
 
 // ---------- Makao ----------
 const isBattleKing = (c) => rank(c) === 'K' && (suit(c) === 'H' || suit(c) === 'S');
-const isAttack = (c) => rank(c) === '2' || rank(c) === '3' || isBattleKing(c);
+const isAttack = (s, c) => rank(c) === '2' || rank(c) === '3' || (s.rules.kings && isBattleKing(c));
 
 function makaoLegal(s, c) {
   const top = s.pile[s.pile.length - 1];
   if (s.drew && c !== s.drew) return false;
-  if (s.pendDraw) return isAttack(c) && (suit(c) === suit(top) || rank(c) === rank(top));
+  if (s.pendDraw) return isAttack(s, c) && (suit(c) === suit(top) || rank(c) === rank(top));
   if (s.pendSkip) return rank(c) === '4';
   if (s.ask) return rank(c) === s.ask.rank || rank(c) === 'J';
   if (s.suit) return suit(c) === s.suit || rank(c) === 'A';
-  return rank(c) === rank(top) || suit(c) === suit(top) || rank(c) === 'Q' || rank(top) === 'Q';
+  return rank(c) === rank(top) || suit(c) === suit(top) || (s.rules.queen && (rank(c) === 'Q' || rank(top) === 'Q'));
 }
 function drawCards(s, id, n) {
   const got = [];
@@ -158,7 +162,7 @@ function makaoAction(s, id, m) {
     const r = rank(m.cards[0]);
     const n = m.cards.length;
     if (r === 'A' && !SUITS.includes(m.suit)) return 'Wybierz kolor.';
-    if (r === 'J' && m.rank !== null && !ASKABLE.includes(m.rank)) return 'Wybierz, czego żądasz.';
+    if (r === 'J' && s.rules.jack && m.rank !== null && !ASKABLE.includes(m.rank)) return 'Wybierz, czego żądasz.';
     remove(hand, m.cards);
     s.pile.push(...m.cards);
     s.catchable = null;
@@ -167,13 +171,13 @@ function makaoAction(s, id, m) {
     log(s, id, 'kładzie ' + m.cards.join(' '));
     if (r === '2') s.pendDraw += 2 * n;
     if (r === '3') s.pendDraw += 3 * n;
-    if (r === 'K') s.pendDraw += 5 * m.cards.filter(isBattleKing).length;
+    if (r === 'K' && s.rules.kings) s.pendDraw += 5 * m.cards.filter(isBattleKing).length;
     if (r === '4') s.pendSkip += n;
     if (r === 'A') s.suit = m.suit;
-    if (r === 'J') s.ask = m.rank ? { rank: m.rank, left: s.seats.length } : null;
+    if (r === 'J') s.ask = s.rules.jack && m.rank ? { rank: m.rank, left: s.seats.length } : null;
     if (!hand.length) { s.over = true; s.winner = id; return null; }
     if (hand.length === 1) s.catchable = id;
-    const king = m.cards.filter(isBattleKing).pop();
+    const king = s.rules.kings && m.cards.filter(isBattleKing).pop();
     if (king === 'KS') { // król ♠ atakuje poprzednią osobę
       const n2 = s.seats.length;
       s.drew = null;
@@ -234,7 +238,7 @@ function panAction(s, id, m) {
     if (!hand.length) log(s, id, 'pozbył(a) się wszystkich kart');
     panAdvance(s);
   } else if (m.a === 'take' && s.pile.length > 1) {
-    const got = s.pile.splice(-Math.min(3, s.pile.length - 1));
+    const got = s.pile.splice(-(s.rules.takeAll ? s.pile.length - 1 : Math.min(3, s.pile.length - 1)));
     hand.push(...got);
     log(s, id, 'bierze karty: ' + got.length);
     panAdvance(s);
@@ -527,13 +531,13 @@ function view(s, id, out) {
   if (s.kind === 'makao') {
     Object.assign(out, {
       top: s.pile[s.pile.length - 1], deckN: s.deck.length, pendDraw: s.pendDraw, pendSkip: s.pendSkip,
-      suit: s.suit, ask: s.ask && s.ask.rank, drew: myTurn ? s.drew : null, catchable: s.catchable,
+      rules: s.rules, suit: s.suit, ask: s.ask && s.ask.rank, drew: myTurn ? s.drew : null, catchable: s.catchable,
       legal: myTurn ? hand.filter((c) => makaoLegal(s, c)) : [],
     });
   } else if (s.kind === 'pan') {
     const top = s.pile[s.pile.length - 1];
     Object.assign(out, {
-      pile: s.pile.slice(-4), pileN: s.pile.length,
+      rules: s.rules, pile: s.pile.slice(-4), pileN: s.pile.length,
       legal: !myTurn ? [] : hand.filter((c) => (top ? value(c) >= value(top) : rank(c) === '9' && hand.includes('9H'))),
     });
   } else if (s.kind === 'oszust') {

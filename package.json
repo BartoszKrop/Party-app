@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "description": "Mini hubik gier imprezowych: Impostor (pytania), Impostor (slowa), Kontakt",
   "main": "server.js",
-  "scripts": { "start": "node server.js", "test": "node test.js" },
+  "scripts": { "start": "node server.js", "test": "node test.js", "static": "node scripts/static.js" },
   "dependencies": { "ws": "^8.18.0" },
+  "optionalDependencies": { "esbuild": "^0.28.0" },
   "engines": { "node": ">=18" }
 }

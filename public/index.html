@@ -1,28 +1,29 @@
 <!DOCTYPE html>
-<html lang="pl">
+<html lang="pl" data-size="compact">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#14121f">
+<meta name="theme-color" content="#fbf5e8">
 <title>Gierki imprezowe</title>
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.json">
 <meta name="apple-mobile-web-app-title" content="Gierki imprezowe">
 <link rel="preload" href="fonts/bricolage-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=__V__">
+<script defer src="config.js?v=__V__"></script>
+<script defer src="i18n.js?v=__V__"></script>
+<script defer src="vendor/qrcode.js?v=__V__"></script>
+<script defer src="ui.js?v=__V__"></script>
+<script defer src="fx.js?v=__V__"></script>
+<script defer src="cardsui.js?v=__V__"></script>
+<script defer src="nutaui.js?v=__V__"></script>
+<script defer src="partyui.js?v=__V__"></script>
+<script defer src="lobby.js?v=__V__"></script>
+<script defer src="app.js?v=__V__"></script>
 </head>
 <body>
-<div id="conn" class="conn hidden">Łączenie z serwerem…</div>
+<div id="conn" class="conn hidden" role="status"><span>Łączenie z serwerem…</span><i></i></div>
 <main id="app"></main>
-<script src="rules.js"></script>
-<script src="lang.js"></script>
-<script src="i18n.js"></script>
-<script src="vendor/qrcode.js"></script>
-<script src="ui.js"></script>
-<script src="cardsui.js"></script>
-<script src="nutaui.js"></script>
-<script src="partyui.js"></script>
-<script src="app.js"></script>
 </body>
 </html>
