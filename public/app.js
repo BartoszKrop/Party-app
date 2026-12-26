@@ -329,6 +329,29 @@
     if (document.activeElement) document.activeElement.blur();
     rulesScroll = window.scrollY; rulesFor = g; render(); window.scrollTo(0, 0);
   }
+  function closeRules() { rulesFor = null; render(); window.scrollTo(0, rulesScroll); }
+
+  // Gest „wstecz” (przeciągnięcie od krawędzi) nie zamyka apki, tylko cofa o jeden ekran w środku.
+  // W historii trzymamy jeden dodatkowy wpis, dopóki jest skąd się cofać.
+  let guarded = false;
+  function guard() {
+    if (guarded || TV || !(state || rulesFor || screen !== 'hub')) return;
+    history.pushState({ pa: 1 }, ''); guarded = true;
+  }
+  async function goBack() {
+    guarded = false;
+    const sheet = document.querySelector('.sheetbg:not(.out)');
+    if (sheet) { sheet.click(); guard(); return; }
+    if (rulesFor) { closeRules(); guard(); return; }
+    if (!state) {
+      if (screen === 'hub') { history.back(); return; } // nie ma już dokąd wracać: zwykłe wyjście ze strony
+      screen = 'hub'; joinOnly = false; err = ''; render(); guard(); return;
+    }
+    guard();
+    if (running() || await FX.ask('Wyjść z pokoju?', { danger: true, ok: 'Wyjdź' })) leave(); // w trakcie gry pyta samo leave()
+  }
+  window.addEventListener('popstate', goBack);
+  document.addEventListener('click', () => setTimeout(guard), true); // po dotknięciu przeglądarka na pewno zapamięta wpis
 
   // trzy najlepsze osoby wjeżdżają od trzeciego miejsca do pierwszego
   function podium(rows) { // [{ id, score, extra }]
@@ -940,6 +963,7 @@
     bind();
     if (cards) { window.CardsUI.bind($app, cardsCtx()); FX.fly($app, prevSpots); }
     if (!rulesFor && !TV && state && state.phase === 'show' && state.s && ROUNDS.includes(state.s.kind)) window.PartyUI.bind($app, cardsCtx());
+    guard();
     FX.countUp($app);
     fitWords();
   }
@@ -960,7 +984,7 @@
     const each = (attr, fn) => all('[data-' + attr + ']', (b) => { b.onclick = () => fn(b.dataset[attr], b); });
     all('[data-go]', (b) => { b.onclick = () => { screen = b.dataset.go; if (b.dataset.game) { pickedGame = b.dataset.game; joinOnly = false; } err = ''; render(); }; });
     each('rules', (g) => openRules(g));
-    for (const id of ['rulesback', 'rulesback2']) on(id, () => { rulesFor = null; render(); window.scrollTo(0, rulesScroll); });
+    for (const id of ['rulesback', 'rulesback2']) on(id, closeRules);
     const lg = document.getElementById('lang');
     if (lg) lg.onchange = () => L.set(lg.value);
     on('havecode', () => { joinOnly = true; screen = 'join'; err = ''; render(); });

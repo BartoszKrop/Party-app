@@ -856,4 +856,5 @@ window.DICT = [
   ["Seriale", "TV series", "Serien"],
   ["do ’89", "up to ’89", "bis ’89"],
   ["od 2010", "from 2010", "ab 2010"],
+  ["Wyjść z pokoju?", "Leave the room?", "Den Raum verlassen?"],
 ];
