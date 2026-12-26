@@ -181,7 +181,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // kalambury: haslo tylko dla pokazujacego, rotacja
   await startGame('kalambury');
-  assert.strictEqual(live.filter((c) => c.state.s.word).length, 1, 'haslo widzi tylko pokazujacy');
+  assert.strictEqual(live.filter((c) => c.state.s.options).length, 1, 'hasla widzi tylko pokazujacy');
+  assert.strictEqual(live.filter((c) => c.state.s.word).length, 0);
   const p1 = host.state.s.performerId;
   host.send({ t: 'snext' }); await wait(80);
   assert.notStrictEqual(host.state.s.performerId, p1, 'rotacja pokazujacego');
@@ -189,8 +190,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // zegar rusza po odkryciu hasla, punkt dla zgadujacego i pokazujacego
   assert.strictEqual(host.state.s.ageMs, null, 'zegar czeka');
   const perf = live.find((c) => c.me === host.state.s.performerId); const lucky = live.find((c) => c !== perf);
-  lucky.send({ t: 'kstart' }); await wait(40); assert.strictEqual(host.state.s.ageMs, null);
-  perf.send({ t: 'kstart' }); await wait(40); assert(host.state.s.ageMs !== null, 'zegar ruszyl');
+  lucky.send({ t: 'kpick', i: 0 }); await wait(40); assert.strictEqual(host.state.s.ageMs, null);
+  assert.strictEqual(perf.state.s.options.length, 3, 'trzy hasla do wyboru');
+  perf.send({ t: 'kpick', i: 0 }); await wait(40); assert(host.state.s.ageMs !== null, 'zegar ruszyl');
   const pts = (c) => host.state.players.find((p) => p.id === c.me).score; const was = pts(perf); const gp = (c) => host.state.s.pts[c.me] || 0;
   lucky.send({ t: 'kguess', id: lucky.me }); await wait(40); assert(!host.state.s.revealed, 'zglasza tylko pokazujacy');
   perf.send({ t: 'kguess', id: lucky.me }); perf.send({ t: 'kguess', id: lucky.me }); await wait(60);
@@ -812,9 +814,9 @@ function timedRules() {
   act(s, 'c', { a: 'bad', i: 5, key: 'sxx' }); assert(look(s, 'a').table[5].find((g) => g.key === 'sxx').ok, '1 z 3 to za malo');
   act(s, 'd', { a: 'bad', i: 5, key: 'sxx' });
   act(s, 'b', { a: 'next' }); assert.strictEqual(s.stage, 'check', 'zatwierdza gospodarz');
-  act(s, 'a', { a: 'next' }, true);
+  for (let k = 0; k < s.cats.length; k++) act(s, 'a', { a: 'next' }, true);
   assert.deepStrictEqual([s.pts.a, s.pts.b, s.pts.c], [5 + 10 + 15 + 15 + 15 + 15, 5 + 10, 0]);
-  for (let k = 0; k < 4; k++) { act(s, 'a', { a: 'next' }, true); act(s, 'a', { a: 'skip' }, true); act(s, 'a', { a: 'next' }, true); }
+  for (let k = 0; k < 4; k++) { act(s, 'a', { a: 'next' }, true); act(s, 'a', { a: 'skip' }, true); for (let i = 0; i < s.cats.length; i++) act(s, 'a', { a: 'next' }, true); }
   assert(s.over, '5 rund'); assert.deepStrictEqual(look(s, 'a').win, ['a']);
   console.log('  Czolko i Panstwa-miasta OK');
 }
@@ -910,7 +912,11 @@ async function songs(port) {
     const w = S(0).q.type === type ? v : { wykonawca: 'xyz', tytul: 'xyz', dekada: 1980, przed: 0, starsza: 0 }[S(0).q.type] ?? 1990;
     await p(1, { a: 'ans', v: { x: 1 } }); assert.strictEqual(S(0).done.length, 0, 'zla odpowiedz odrzucona');
     await p(0, { a: 'ans', v: w }); await p(1, { a: 'ans', v: w }); assert(!S(2).all && S(2).done.length === 2);
-    if (r === 2) { c[2].ws.close(); await wait(60); } else if (r === 1) await p(2, { a: 'ans', v: w });
+    if (r === 2) {
+      const id = c[2].me; c[2].ws.close(); await wait(60);
+      assert.strictEqual(S(0).stage, 'answer', 'czekamy na decyzje gospodarza'); assert.deepStrictEqual(c[0].state.hold.map((h) => h.id), [id]);
+      c[0].send({ t: 'goon', id }); await wait(60);
+    } else if (r === 1) await p(2, { a: 'ans', v: w });
     assert.strictEqual(S(0).stage, 'reveal', 'wszyscy odpowiedzieli'); assert(S(1).song.year && S(1).all[c[0].me] === w);
     if (typeof w === 'string') {
       const was = S(0).pts[c[1].me];

@@ -19,7 +19,20 @@
   // zmienne części: oznaczone teksty, karty (9♥ 10♠), wartości („Q”) i liczby
   const VAR = /\uE000[^\uE001]*\uE001|(?:10|[2-9JQKA])[♠♥♦♣](?: (?:10|[2-9JQKA])[♠♥♦♣])*|„(?:10|[2-9JQKA])”|\d+/g;
   const dict = new Map();
-  for (const [pl, en, de] of window.DICT) dict.set(pl.replace(VAR, '{}'), { en, de });
+  const fill = () => { for (const [pl, en, de] of window.DICT || []) dict.set(pl.replace(VAR, '{}'), { en, de }); };
+  // słownik i zasady ściągamy dopiero, gdy są potrzebne
+  const version = ((document.currentScript && document.currentScript.src) || '').split('?v=')[1] || '';
+  const script = (name) => new Promise((done, fail) => {
+    const el = document.createElement('script'); el.src = name + (version ? '?v=' + version : '');
+    el.onload = done; el.onerror = () => { el.remove(); fail(); };
+    document.head.appendChild(el);
+  });
+  let loading = null;
+  function load() {
+    if (lang === 'pl' || dict.size) return Promise.resolve();
+    if (!loading) loading = script('lang.js').then(fill, () => { loading = null; });
+    return loading;
+  }
   const miss = new Set();
   const letters = /[a-ząćęłńóśźż]/i;
   function exact(t) {
@@ -114,24 +127,25 @@
     const all = lang === 'pl' ? window.RULES : (window.RULES_TR || {})[lang];
     if (!all && !asked[lang]) {
       asked[lang] = true; const want = lang;
-      const el = document.createElement('script'); el.src = `rules.${want}.js`;
-      el.onload = () => api.onready(); el.onerror = () => { asked[want] = false; };
-      document.head.appendChild(el);
+      script(want === 'pl' ? 'rules.js' : `rules.${want}.js`).then(() => api.onready(), () => { asked[want] = false; });
     }
-    return (all || window.RULES)[key];
+    const any = all || window.RULES;
+    return any ? any[key] : '<p>…</p>';
   }
 
   function page() {
     document.documentElement.lang = lang;
     document.title = text('Gierki imprezowe');
-    document.getElementById('conn').textContent = text('Łączenie z serwerem…');
+    const conn = document.querySelector('#conn span'); if (conn) conn.textContent = text('Łączenie z serwerem…');
   }
   function set(l) {
     choice = LANGS[l] ? l : '';
     try { localStorage.setItem('pa_lang', choice); } catch (e) { /* ignore */ }
-    lang = choice || phone(); page(); api.onlang(lang);
+    lang = choice || phone();
+    load().then(() => { page(); api.onlang(lang); });
   }
   const bar = () => `<label class="langbar"><span>🌐 Język</span><select id="lang"><option value="" ${choice ? '' : 'selected'}>Jak w telefonie (${mark(LANGS[phone()])})</option>${Object.keys(LANGS).map((l) => `<option value="${l}" ${choice === l ? 'selected' : ''}>${mark(LANGS[l])}</option>`).join('')}</select></label>`;
-  page();
-  window.I18N = Object.assign(api, { html, text, mark, user, content, machine, rules, set, bar, low, miss, lang: () => lang, ask: (m) => window.confirm(text(m)) });
+  fill(); page();
+  const ready = load().then(page);
+  window.I18N = Object.assign(api, { ready, script, html, text, mark, user, content, machine, rules, set, bar, low, miss, lang: () => lang });
 })();

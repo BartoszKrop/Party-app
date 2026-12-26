@@ -151,7 +151,7 @@
     if (s.stage === 'reveal') {
       const g = s.song; const fix = isHost && isText(s.q.type);
       const bingo = s.bingo ? `${s.bingo.lines.length ? `<div class="res"><h2>Bingo! ${esc(s.bingo.lines.map(nameOf).join(', '))}</h2></div>` : ''}${grid(x)}` : '';
-      return `${top}<div class="nsong">${g.cover ? `<img src="${esc(g.cover)}" alt="" width="96" height="96">` : ''}<div><b class="ny">${g.year}</b><b>${L.mark(esc(g.title))}</b><span>${L.mark(esc(g.artist))}</span>${g.link ? `<a href="${esc(g.link)}" target="_blank" rel="noopener">Cała piosenka w Deezerze</a>` : ''}</div></div>${deck(x)}${title}${bingo}
+      return `${top}<div class="nsong">${g.cover ? `<img class="cover" src="${esc(g.cover)}" alt="" width="96" height="96">` : ''}<div><b class="ny">${g.year}</b><b>${L.mark(esc(g.title))}</b><span>${L.mark(esc(g.artist))}</span>${g.link ? `<a href="${esc(g.link)}" target="_blank" rel="noopener">Cała piosenka w Deezerze</a>` : ''}</div></div>${deck(x)}${title}${bingo}
         <div class="card"><ul class="players">${s.seats.map((id) => { const v = s.all[id]; const n = s.gain[id] || 0; return `<li>${ava(id)}<span class="pn">${esc(nameOf(id))}<small class="nsaid">${v === undefined ? 'brak odpowiedzi' : word(x, v)}</small></span>${fix && v !== undefined ? `<button class="fixw ${n ? 'on' : ''}" data-nfix="${esc(id)}" aria-label="Zmień wynik: ${esc(nameOf(id))}">${n ? '✔' : '✕'}</button>` : `<span class="${n ? 'gain' : 'fl'}">${n ? (s.bingo ? '✔' : '+' + n) : '✕'}</span>`}</li>`; }).join('')}</ul></div>
         ${fix ? '<p style="text-align:center">Coś się źle policzyło? Dotknij wyniku przy osobie.</p>' : ''}
         ${isHost ? `<div class="dock"><button class="btn red" data-p="next">${(s.bingo ? s.bingo.lines.length : s.no >= s.total) ? 'Pokaż wyniki' : s.bingo ? 'Zakręć kołem' : 'Następna piosenka'}</button></div>` : '<p style="text-align:center">Zaraz następna piosenka…</p>'}`;
@@ -161,7 +161,7 @@
     return `${top}${w ? w.html : ''}${deck(x)}${title}<p style="text-align:center">${s.q.type === 'przod' ? 'Wpisz rok. Zaliczone, jeśli piosenka wyszła w tym roku albo do 4 lat później.' : s.bingo ? 'Dobra odpowiedź to pole w tym kolorze na twojej planszy.' : hint}</p>${mine}${waits}${s.bingo ? grid(x) : ''}${isHost ? `${s.canReroll ? '<button class="btn ghost" data-p="reroll">Inna piosenka</button>' : ''}${s.played ? '<button class="back" data-p="skip">⏭ Nie czekaj na resztę (gdy ktoś się zawiesił)</button>' : ''}` : ''}`;
   }
   function bind(root, x) {
-    const on = (q, fn) => root.querySelectorAll(q).forEach((b) => b.addEventListener('click', () => fn(b)));
+    const on = (q, fn) => root.querySelectorAll(q).forEach((b) => { b.onclick = () => fn(b); });
     on('#nplay', () => play(x));
     on('[data-cell]', (b) => x.send({ t: 'p', a: 'mark', i: Number(b.dataset.cell) }));
     on('[data-n]', (b) => x.send({ t: 'p', a: 'ans', v: Number(b.dataset.n) }));
@@ -173,9 +173,9 @@
       const v = draft.trim();
       x.send({ t: 'p', a: 'ans', v: isText(x.s.q.type) ? v : /^\d+$/.test(v) ? Number(v) : null });
     };
-    f.addEventListener('input', () => { draft = f.value; });
-    f.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); give(); } });
-    f.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== f && f.isConnected && !document.getElementById('nsend').matches(':active')) x.rerender(); }, 250)); // nadrabia zmiany z czasu pisania
+    f.oninput = () => { draft = f.value; };
+    f.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); give(); } };
+    f.onblur = () => setTimeout(() => { const send = document.getElementById('nsend'); if (document.activeElement !== f && f.isConnected && !(send && send.matches(':active'))) x.rerender(); }, 250); // nadrabia zmiany z czasu pisania
     on('#nsend', give);
   }
   // podczas pisania ekran się nie przebudowuje, bo telefon schowałby klawiaturę

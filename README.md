@@ -6,16 +6,16 @@ Mini hubik gier imprezowych, każdy gra na swoim telefonie.
 - **Impostor: słowa** – impostor ma inne słowo niż reszta; w 1. rundzie dostaje skojarzenie do powiedzenia.
 - **Wilkołak** – telefon jako narrator: wilkołaki, wieśniacy, widząca, lekarz; noc, dzień, głosowanie.
 - **Czarne historie** – jedna osoba zna rozwiązanie zagadki, reszta pyta na „tak/nie”.
-- **Kalambury** – hasło widzi tylko pokazujący, kolejka rotuje, 60 sekund od odkrycia hasła, punkty za zgadnięcie.
+- **Kalambury** – hasło widzi tylko pokazujący, kolejka rotuje, wybór 1 z 3 haseł (1–3 pkt), 60 sekund, zdalnie można rysować na telefonie.
 - **Ranking** – jedna osoba układa ranking po cichu (może zmieniać, zatwierdza, pokazuje), reszta zgaduje.
-- **Okrągły Stół** – ukryte role (Merlin, Parsifal, Zabójca, Morgana), misje i sabotaż, 5–10 osób. Głosowanie na skład na głos.
+- **Okrągły Stół** – ukryte role (Merlin, Parsifal, Zabójca, Morgana, Mordred, Oberon), misje i sabotaż, 5–10 osób. Głosowanie na skład na głos.
 - **Tajni agenci** – dwie drużyny, plansza 25 słów, kapitanowie widzą klucz. Od 4 osób.
 - **Kontakt** – tylko zasady (strona w aplikacji).
 
 Rundowe (logika w `party.js`, widok w `public/partyui.js`):
 - **Na jednej fali** – ukryty punkt na skali i jedno skojarzenie (`data/fala.json`: `[lewy, prawy]`).
 - **Milion, ale…** – milion albo 10/10 z haczykiem (`data/milion.json`: `{ "milion": [], "dycha": [] }`).
-- **Czółko** – 60 sekund zgadywania, hasła z `data/kalambury.json`.
+- **Czółko** – 30, 60 albo 90 sekund zgadywania, hasła z `data/kalambury.json`.
 - **Państwa-miasta** – litera, sześć kategorii (`data/panstwa.json`), STOP i wspólne sprawdzanie.
 - **Dokończ zdanie** – karty [Cards Against Humanity](https://www.cardsagainsthumanity.com), licencja [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), tylko do użytku niekomercyjnego: angielskie w `data/cah.json` (z [json-against-humanity](https://github.com/crhallberg/json-against-humanity)), polskie w `data/cah-pl.json` (z [CardsAgainstMorality](https://github.com/loloToster/CardsAgainstMorality)). Format: `{ "zdania": [], "odpowiedzi": [] }`, luka to `____`. Zmiany: usunięta część kart o dzieciach, do pytań dodana luka.
 
@@ -37,9 +37,24 @@ npm start      # http://localhost:3000
 npm test       # test end-to-end z 5 sztucznymi graczami
 ```
 
+## Poza samymi grami
+- **Duży ekran**: telewizor lub laptop pod adresem `/tv`, po wpisaniu kodu pokoju pokazuje planszę, zegar i wyniki.
+- **Ktoś bez telefonu**: gospodarz dodaje gościa, który gra na jego telefonie (poza grami z tajnymi kartami).
+- **Po restarcie serwera** telefon gospodarza przywraca pokój, graczy i punkty (rozpoczęta runda przepada).
+- Ocena „Dobra para?” po Impostorze: słabe pary wypadają z losowania w tym pokoju.
+- `public/fx.js`: animacje, okienka, komunikaty. `public/lobby.js`: tabela ustawień gier. `data/emoji.json`: obrazkowa plansza Tajnych agentów.
+- `public/sw.js` trzyma stronę w pamięci telefonu, więc otwiera się od razu, także gdy serwer dopiero się budzi.
+
 ## Deploy na Render
 Repo ma `render.yaml`. W Renderze: New → Web Service → wybierz to repo (build: `npm install`, start: `npm start`).
-Darmowy plan usypia po bezczynności, pierwsze wejście może trwać ok. pół minuty. Stan pokoi jest w pamięci, restart serwera kończy gry.
+Darmowy plan usypia po bezczynności, pierwsze wejście może trwać ok. pół minuty. Stan pokoi jest w pamięci, restart serwera kończy rozpoczęte rundy.
+
+### Strona osobno od serwera (opcjonalnie)
+Żeby strona pojawiała się od razu, można ją postawić na darmowym hostingu plików (np. Cloudflare Pages albo Netlify), a na Renderze zostawić sam serwer gry:
+```
+PARTY_SERVER=https://twoj-serwer.onrender.com npm run static
+```
+Zawartość `dist/` wgrywasz na hosting. Po każdej zmianie w `public/` zbuduj i wgraj ponownie.
 
 ## Dodawanie treści
 - `data/questions.json`: `{ "topic", "q", "fake" }`

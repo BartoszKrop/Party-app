@@ -3,8 +3,8 @@
   "short_name": "Gierki imprezowe",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#14121f",
-  "theme_color": "#14121f",
+  "background_color": "#fbf5e8",
+  "theme_color": "#fbf5e8",
   "icons": [
     {
       "src": "icon-192.png",

@@ -23,8 +23,8 @@
 
   function face(c, cls, attr) {
     const tag = attr ? 'button' : 'span';
-    if (c === 'JK') return `<${tag} class="pc jk ${cls || ''}" ${attr || ''}><b>🃏</b><i>Piotruś</i></${tag}>`;
-    return `<${tag} class="pc${red(suit(c))} ${cls || ''}" ${attr || ''}><b>${rank(c)}</b><i>${SYM[suit(c)]}</i></${tag}>`;
+    if (c === 'JK') return `<${tag} class="pc jk ${cls || ''}" data-c="${c}" ${attr || ''}><b>🃏</b><i>Piotruś</i></${tag}>`;
+    return `<${tag} class="pc${red(suit(c))} ${cls || ''}" data-c="${c}" ${attr || ''}><b>${rank(c)}</b><i>${SYM[suit(c)]}</i></${tag}>`;
   }
   // karta na stole: spada z animacją, gdy jest nowa
   function drop(c, cls) {
@@ -68,14 +68,17 @@
     const { s } = x;
     if (!s.seats.includes(x.me)) return ''; // tylko ogląda
     const legal = s.legal || null;
-    const cards = s.hand.map((c) => {
+    const n = s.hand.length;
+    const cards = s.hand.map((c, i) => {
+      const t = n > 1 ? (i / (n - 1)) * 2 - 1 : 0; // od -1 do 1
+      const fan = n <= 10 ? `--rot:${(t * Math.min(12, n * 1.6)).toFixed(1)}deg;--lift:${Math.round(t * t * Math.min(16, n * 2))}px` : '';
       const picked = sel.includes(c);
       const same = sel.length && rank(c) === rank(sel[0]);
       const dim = mine && legal && !picked && !same && !legal.includes(c);
       const a = anim('h' + c, 'deal');
-      return face(c, `${picked ? 'sel ' : ''}${dim ? 'dim ' : ''}${a.cls}`, `data-card="${c}" ${a.st}`);
+      return face(c, `${picked ? 'sel ' : ''}${dim ? 'dim ' : ''}${a.cls}`, `data-card="${c}" style="${fan};${a.st.replace(/^style="|"$/g, '')}"`);
     }).join('');
-    return `<div class="lbl">Twoje karty (${s.hand.length})</div><div class="hand">${cards || '<p>Nie masz już kart 🎉</p>'}</div>`;
+    return `<div class="lbl">Twoje karty (${s.hand.length})</div><div class="hand ${n > 1 && n <= 10 ? 'fanh' : ''}" style="--over:${n > 5 ? Math.ceil((n * 56 - 340) / (n - 1)) : -6}px">${cards || '<p>Nie masz już kart.</p>'}</div>${mine && n ? '<p class="mid hint2">Dotknij kartę albo przeciągnij ją w górę, żeby zagrać.</p>' : ''}`;
   }
 
   function makao(x, mine) {
@@ -214,20 +217,41 @@
   function bind(root, x) {
     const { s, me, send, rerender } = x;
     const mine = !s.over && (s.kind === 'duren' ? s.legal.length > 0 : s.turnId === me);
-    const all = (q, fn) => root.querySelectorAll(q).forEach((b) => b.addEventListener('click', () => fn(b)));
+    const all = (q, fn) => root.querySelectorAll(q).forEach((b) => { b.onclick = () => fn(b); });
     const play = (extra) => { const cards = sel.slice(); sel = []; send(Object.assign({ t: 'k', a: 'play', cards }, extra)); };
-    all('[data-card]', (b) => {
-      if (!mine || s.kind === 'piotrus') return;
-      const c = b.dataset.card;
+    const choose = (c) => {
       if (sel.includes(c)) sel = sel.filter((v) => v !== c);
       else if (s.kind === 'duren' && s.table.length) { if (s.legal.includes(c)) sel = [c]; }
       else if (s.kind === 'oszust') { if (sel.length < 4) sel.push(c); }
       else if (sel.length && rank(c) === rank(sel[0]) && !s.drew) sel.push(c);
       else if (s.legal.includes(c)) sel = [c];
       rerender();
+    };
+    root.querySelectorAll('[data-card]').forEach((b) => {
+      if (!mine || s.kind === 'piotrus') return;
+      const c = b.dataset.card;
+      let y0 = null; let up = false; let dragged = false;
+      b.onclick = () => { if (!dragged) choose(c); dragged = false; };
+      // przeciągnięcie w górę zagrywa, jeśli to jednoznaczny ruch
+      b.onpointerdown = (e) => { y0 = e.clientY; up = false; dragged = false; };
+      b.onpointermove = (e) => {
+        if (y0 === null) return;
+        const dy = e.clientY - y0;
+        if (dy < -12) { if (!dragged) { dragged = true; try { b.setPointerCapture(e.pointerId); } catch (x2) { /* ignore */ } } b.style.translate = `0 ${dy}px`; up = dy < -60; }
+      };
+      b.onpointerup = () => {
+        y0 = null; b.style.translate = '';
+        if (!up) { if (dragged) { dragged = false; choose(c); } return; }
+        if (!sel.includes(c)) choose(c);
+        // Oszust, As i Walet wymagają jeszcze wyboru pod spodem
+        const simple = s.kind !== 'oszust' && !(s.kind === 'makao' && ['A', 'J'].includes(rank(c)));
+        const btn = document.querySelector('[data-k="play"]:not([disabled])');
+        if (simple && sel.includes(c) && btn) btn.click();
+      };
+      b.onpointercancel = () => { y0 = null; dragged = false; b.style.translate = ''; };
     });
     // w Kencie liczy się refleks, więc reagujemy od razu na dotknięcie
-    const quick = (q, fn) => root.querySelectorAll(q).forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); fn(b); }));
+    const quick = (q, fn) => root.querySelectorAll(q).forEach((b) => { b.onpointerdown = (e) => { e.preventDefault(); fn(b); }; });
     const swap = () => {
       if (sel.length && take) { send({ t: 'k', a: 'swap', give: sel[0], take }); sel = []; take = null; }
       rerender();
@@ -240,11 +264,11 @@
     all('[data-ask]', (b) => play({ rank: b.dataset.ask || null }));
     all('[data-claim]', (b) => play({ rank: b.dataset.claim }));
     all('[data-pick]', (b) => send({ t: 'k', a: 'pick', i: Number(b.dataset.pick) }));
-    all('[data-k]', (b) => {
+    all('[data-k]', async (b) => {
       const a = b.dataset.k;
       if (a === 'play') return play();
       if (a === 'check') return send({ t: 'k', a, n: s.moves });
-      if (a === 'skip' && !window.I18N.ask(s.kind === 'kent' ? 'Wymienić karty na stole?' : 'Pominąć turę tego gracza?')) return;
+      if (a === 'skip' && !await window.FX.ask(s.kind === 'kent' ? 'Wymienić karty na stole?' : 'Pominąć turę tego gracza?')) return;
       send({ t: 'k', a });
     });
   }
