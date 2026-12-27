@@ -23,6 +23,8 @@
     ['Hrabina', 'Musisz ją zagrać, gdy masz też Króla albo Księcia.'],
     ['Księżniczka', 'Jeśli ją wyrzucisz, odpadasz.']];
   const power = (c) => Number(c.slice(1));
+  const LCOUNT = [0, 5, 2, 2, 2, 2, 1, 1, 1];
+  let lhelp = false; const lshut = new Set(); // ściąga otwarta; zamknięte plansze „przegrywasz”
 
   // Animacje: każda karta ma czas pojawienia się, więc odświeżenie ekranu nie zaczyna ruchu od nowa.
   let born = {}; let touched = {}; let fresh = 0;
@@ -293,16 +295,85 @@
     return `<div class="res lres">${env}${head}</div>${others}`;
   }
 
+  // ile kopii karty nie leży jeszcze odkrytych
+  const loveLeft = (s, v, more) => LCOUNT[v] - [...Object.values(s.discards).flat(), ...s.open, ...(more || [])].filter((c) => power(c) === v).length;
+  function loveHelp(s) {
+    return `<div class="lsheet" data-lclose><div class="lhelp" role="dialog" aria-label="Ściąga kart">${[1, 2, 3, 4, 5, 6, 7, 8].map((v) => `<div class="${loveLeft(s, v) ? '' : 'none'}">${loveMini('L' + v)}<p><b>${LIST[v][0]}</b><small>${LIST[v][1]}</small></p><em>${loveLeft(s, v)}/${LCOUNT[v]}</em></div>`).join('')}<small class="lhint">Ile kopii nie leży jeszcze na stole</small><button class="btn ghost" data-lhelp>Zamknij</button></div></div>`;
+  }
+  // ostatni ruch dużymi literami: kto, czym, na kogo i co z tego wyszło
+  function loveMove(x) {
+    const { s, me, esc, nameOf } = x;
+    const l = s.last;
+    if (!l) return '';
+    const v = power(l.card);
+    const who = (id) => `<b>${esc(nameOf(id))}</b>`;
+    const fell = l.out.map((id) => `<span class="lbad">${who(id)} <span>odpada!</span></span>`).join('');
+    let what = fell;
+    if (!l.target && [1, 2, 3, 5, 6].includes(v)) what = '<span>Nie ma kogo wskazać, nic się nie dzieje</span>';
+    else if (v === 1) what = `<span class="lguessed"><span>Zgaduje:</span> ${loveMini('L' + l.guess)} <b>${LIST[l.guess][0]}</b></span>${fell || '<span>Pudło!</span>'}`;
+    else if (v === 2) what = '<span>Podgląda kartę</span>';
+    else if (v === 3) what = fell || '<span>Remis, nikt nie odpada</span>';
+    else if (v === 4) what = '<span>Ochrona do następnej tury</span>';
+    else if (v === 5) what = `<span class="lguessed"><span>Wyrzucona:</span> ${l.dropped ? loveMini(l.dropped) : ''} <b>${l.dropped ? LIST[power(l.dropped)][0] : ''}</b></span>${fell}`;
+    else if (v === 6) what = '<span>Zamiana kart</span>';
+    else if (v === 7) what = '<span>Odkłada Hrabinę</span>';
+    const a = anim(`m${s.round}-${l.n}`, 'lpop');
+    const hit = l.out.includes(me) || (l.target === me && l.by !== me);
+    return `<div class="lmove ${hit ? 'atme' : ''} ${a.cls}" ${a.st}>${loveMid(l.card)}<div><p>${who(l.by)}${l.target && l.target !== l.by ? ` → ${who(l.target)}` : ''}</p>${what}</div></div>`;
+  }
+  // czemu odpadłeś: zdanie i karty
+  function loveWhy(x, w) {
+    const { me, esc, nameOf } = x;
+    const who = `<b>${esc(nameOf(w.by))}</b>`;
+    const one = (c, cls) => loveMid(c, cls);
+    if (w.t === 'guard') return `<p>${who} <span>zgaduje twoją kartę</span></p><div class="lpair">${one(w.card)}</div>`;
+    if (w.t === 'duel') return `<p><span>Przegrany pojedynek:</span> ${who}</p><div class="lpair">${one(w.mine, 'lost')}<i class="lvs">&lt;</i>${one(w.theirs)}</div>`;
+    if (w.t === 'prince') return `${w.by === me ? '<p>Twój Książę wyrzuca twoją Księżniczkę</p>' : `<p>${who} <span>każe ci wyrzucić Księżniczkę</span></p>`}<div class="lpair">${one('L8')}</div>`;
+    return `<p>Wyrzucasz Księżniczkę, a to od razu koniec</p><div class="lpair">${one('L8')}</div>`;
+  }
+  // plansza na cały ekran: odpadasz, przegrana runda albo gra, wygrana
+  function loveOver(x) {
+    const { s, me, esc, nameOf } = x;
+    if (!s.seats.includes(me)) return '';
+    const end = s.stage === 'point';
+    if (!end && !s.out.includes(me)) return '';
+    const key = `${x.round}:${s.round}:${end ? 'end' : 'out'}`;
+    if (lshut.has(key)) return '';
+    let title; let body = ''; let win = false;
+    if (!end) {
+      title = 'Odpadasz!';
+      body = s.why ? loveWhy(x, s.why) : '';
+    } else {
+      const r = s.reveal;
+      win = s.over ? s.winner === me : r.winners.includes(me);
+      title = s.over ? (win ? 'Wygrywasz grę!' : 'Przegrywasz grę') : win ? 'Wygrywasz rundę!' : 'Przegrywasz rundę';
+      if (win) body = `<p>${s.over ? 'Masz komplet listów' : 'Twój list dociera do Księżniczki'}</p>`;
+      else if (s.why) body = loveWhy(x, s.why);
+      else if (r.winners.includes(me)) body = `<p><b>${esc(nameOf(s.winner))}</b> <span>ma komplet listów</span></p>`;
+      else if (r.winners.length && r.hands[me] && r.hands[r.winners[0]]) {
+        const top = r.winners[0]; const mine = r.hands[me]; const theirs = r.hands[top];
+        const sum = (id) => s.discards[id].reduce((n, c) => n + power(c), 0);
+        const tie = power(mine) === power(theirs);
+        body = `<p>${tie ? `<span>Remis kart, ale większą sumę odrzuconych ma</span> <b>${esc(nameOf(top))}</b> (${sum(top)} : ${sum(me)})` : `<span>Talia się skończyła, a mocniejszą kartę ma</span> <b>${esc(nameOf(top))}</b>`}</p>
+          <div class="lpair">${loveMid(mine, 'lost')}<i class="lvs">${tie ? '=' : '&lt;'}</i>${loveMid(theirs)}</div>`;
+      }
+    }
+    const a = anim('o' + key, 'go', 900);
+    return `<div class="lover ${win ? 'win' : 'lose'} ${a.cls}" ${a.st} role="alertdialog"><div><div class="em">${win ? '💌' : '💔'}</div><h2>${title}</h2>${body}<button class="btn" data-lok="${esc(key)}">${end ? 'Dalej' : 'Oglądam dalej'}</button></div></div>`;
+  }
+
   function list(x) {
     const { s, me, esc, nameOf, ava } = x;
     const playing = s.seats.includes(me);
     const mine = !s.over && s.turnId === me;
     const players = lovePlayers(x);
+    const helpBtn = '<button class="lq" data-lhelp aria-label="Ściąga kart">?</button>';
+    const help = lhelp ? loveHelp(s) : '';
     const logs = s.log.length ? `<div class="klog llog">${s.log.map((l) => `<div>${l.id ? '<b>' + esc(nameOf(l.id)) + '</b> ' : ''}<span>${esc(l.txt)}</span>${l.who ? ' → <b>' + esc(nameOf(l.who)) + '</b>' : ''}</div>`).join('')}</div>` : '';
 
     if (s.stage === 'point') {
       const next = s.over ? '' : x.isHost ? '<button class="btn red" data-k="deal">Następna runda</button>' : '<p class="mid">Czekamy na gospodarza…</p>';
-      return `${loveEnd(x)}${loveSeen(x)}${players}${logs}${dock(next)}`;
+      return `${loveEnd(x)}${loveMove(x)}${loveSeen(x)}${players}${logs}<div class="lqrow">${helpBtn}</div>${dock(next)}${help}${loveOver(x)}`;
     }
 
     if (pickL && (!mine || !s.legal.includes(s.hand[pickL.i]))) pickL = null;
@@ -313,7 +384,7 @@
       const state = pickL ? (pickL.i === i ? 'sel' : 'rest') : '';
       return loveCard(c, `${state} ${mine && !s.legal.includes(c) ? 'dim' : ''} ${a.cls}`, mine ? `data-love="${i}" aria-pressed="${state === 'sel'}"` : '', a.st);
     }).join('');
-    const myCards = playing && s.hand.length ? `<div class="lbl mid">${mine ? 'Twoje karty, wybierz jedną' : 'Twoja karta'}</div><div class="lhand">${cards}</div>` : '';
+    const myCards = playing && s.hand.length ? `<div class="lbl mid">${mine ? 'Twoje karty, wybierz jedną' : 'Twoja karta'}</div><div class="lhand ${pickL && (s.targets[s.hand[pickL.i]] || []).length ? 'compact' : ''}">${cards}</div>` : '';
 
     let act = '';
     if (mine) {
@@ -324,15 +395,17 @@
         const chosen = pickL.target;
         if (targets.length) act = `<div class="lbl">Na kogo?</div><div class="lwhom">${targets.map((id) => `<button data-target="${esc(id)}" class="${chosen === id ? 'sel' : ''}" aria-pressed="${chosen === id}">${ava(id)}<b>${esc(nameOf(id))}${id === me ? ' (ty)' : ''}</b></button>`).join('')}</div>`;
         if (v === 1 && targets.length) {
-          if (chosen) act += `<div class="lbl">Co ma w ręce?</div><div class="lguess">${[2, 3, 4, 5, 6, 7, 8].map((g) => `<button data-guess="${g}" class="l${g}"><em>${g}</em>${emblem(g)}<span>${LIST[g][0]}</span></button>`).join('')}</div>`;
+          if (chosen) act += `<div class="lbl">Co ma w ręce?</div><div class="lguess">${[2, 3, 4, 5, 6, 7, 8].map((g) => `<button data-guess="${g}" class="l${g} ${loveLeft(s, g, s.hand) > 0 ? '' : 'none'}"><em>${g}</em>${emblem(g)}<span>${LIST[g][0]}</span><i>×${Math.max(0, loveLeft(s, g, s.hand))}</i></button>`).join('')}</div>`;
         } else act += `<button class="btn red" data-love-play ${targets.length && !chosen ? 'disabled' : ''}>Zagraj</button>`;
       }
     }
     const table = `<div class="ltable"><div class="ldeck"><span class="lback ${s.deckN > 1 ? 'more' : ''}">${s.deckN}</span><small>w talii</small></div>
       <div class="turn ${mine ? 'me' : ''}">${mine ? 'Twoja tura!' : 'Tura: ' + esc(nameOf(s.turnId))}</div>
-      ${s.open.length ? `<div class="lopen"><span>${s.open.map((c) => loveMini(c)).join('')}</span><small>odłożone</small></div>` : '<div></div>'}</div>`;
+      <div class="lright">${s.open.length ? `<div class="lopen"><span>${s.open.map((c) => loveMini(c)).join('')}</span><small>odłożone</small></div>` : ''}${helpBtn}</div></div>`;
     const skip = x.isHost && !mine ? '<button class="back" data-k="skip">⏭ Pomiń turę (gdy ktoś się zawiesił)</button>' : '';
-    return `${players}${table}${loveSeen(x)}${myCards}${dock(act)}${logs}${skip}`;
+    // w trakcie celowania chowamy resztę, żeby karty i przyciski zmieściły się na jednym ekranie
+    const busy = pickL && (s.targets[s.hand[pickL.i]] || []).length;
+    return `${players}${table}${busy ? '' : loveMove(x)}${loveSeen(x)}${myCards}${dock(act)}${logs}${skip}${help}${loveOver(x)}`;
   }
 
   // ---------- Tysiąc ----------
@@ -427,6 +500,9 @@
     all('[data-target]', (b) => { pickL.target = b.dataset.target; rerender(); });
     all('[data-guess]', (b) => love(Number(b.dataset.guess)));
     all('[data-love-play]', () => love());
+    all('[data-lok]', (b) => { lshut.add(b.dataset.lok); rerender(); });
+    all('[data-lhelp]', () => { lhelp = !lhelp; rerender(); });
+    all('[data-lclose]', (b) => { b.onclick = (e) => { if (e.target === b) { lhelp = false; rerender(); } }; });
     all('[data-tys]', (b) => { const c = b.dataset.tys; if (!s.legal.includes(c)) return; tsel = tsel === c ? null : c; rerender(); });
     all('[data-tgive]', (b) => { const card = tsel; tsel = null; send({ t: 'k', a: 'give', card, to: b.dataset.tgive }); });
     all('[data-tdecl]', (b) => send({ t: 'k', a: 'declare', v: Number(b.dataset.tdecl) }));
