@@ -1,5 +1,5 @@
 'use strict';
-// Gry karciane: Makao, Pan, Kent, Oszust, Dureń, Piotruś.
+// Gry karciane: Makao, Pan, Kent, Oszust, Dureń, Piotruś, List miłosny.
 // Karta to napis "<ranga><kolor>", np. "10H", "QS". Joker (Piotruś) to "JK".
 // Każdy gracz dostaje w widoku tylko własne karty, o reszcie zna liczbę.
 
@@ -8,8 +8,8 @@ const crypto = require('crypto');
 const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
 const SUITS = ['S', 'H', 'D', 'C'];
 const ASKABLE = ['5', '6', '7', '8', '9', '10'];
-const MAX = { makao: 8, pan: 4, kent: 10, oszust: 8, duren: 6, piotrus: 8 };
-const NAMES = { makao: 'Makao', pan: 'Pan', kent: 'Kent', oszust: 'Oszust', duren: 'Dureń', piotrus: 'Piotruś' };
+const MAX = { makao: 8, pan: 4, kent: 10, oszust: 8, duren: 6, piotrus: 8, list: 4 };
+const NAMES = { makao: 'Makao', pan: 'Pan', kent: 'Kent', oszust: 'Oszust', duren: 'Dureń', piotrus: 'Piotruś', list: 'List miłosny' };
 const CARD_GAMES = Object.keys(MAX);
 
 const rank = (c) => c.slice(0, -1);
@@ -83,6 +83,8 @@ function start(kind, ids, house) {
     startKent(s);
   } else if (kind === 'duren') {
     startDuren(s);
+  } else if (kind === 'list') {
+    startList(s);
   } else if (kind === 'piotrus') {
     const d = shuffle(deck().concat('JK'));
     d.forEach((c, i) => s.hands[seats[i % seats.length]].push(c));
@@ -472,8 +474,140 @@ function durenAction(s, id, m, live) {
   return null;
 }
 
+// ---------- List miłosny ----------
+// Karta to "L<siła>". Każdy ma jedną, w swojej turze dobiera drugą i jedną z nich zagrywa.
+const LIST_COUNT = [0, 5, 2, 2, 2, 2, 1, 1, 1];
+const LIST_NAMES = ['', 'Strażniczka', 'Kapłan', 'Baron', 'Służąca', 'Książę', 'Król', 'Hrabina', 'Księżniczka'];
+const power = (c) => Number(c.slice(1));
+const listNeed = (n) => (n <= 2 ? 7 : n === 3 ? 5 : 4); // tyle listów daje zwycięstwo
+
+function startList(s) {
+  s.points = Object.fromEntries(s.seats.map((id) => [id, 0]));
+  s.need = listNeed(s.seats.length);
+  s.round = 0;
+  listDeal(s, 0);
+}
+function listDeal(s, first) {
+  const d = shuffle(LIST_COUNT.flatMap((n, v) => Array(n).fill('L' + v)));
+  Object.assign(s, { stage: 'play', deck: d, burned: d.pop(), open: s.seats.length === 2 ? d.splice(0, 3) : [],
+    discards: {}, out: [], safe: [], seen: {}, reveal: null, log: [] });
+  s.round++;
+  for (const id of s.seats) { s.hands[id] = [d.pop()]; s.discards[id] = []; }
+  listTurn(s, first);
+}
+function listTurn(s, i) {
+  s.turn = i;
+  const id = turnId(s);
+  s.safe = s.safe.filter((x) => x !== id);
+  s.hands[id].push(s.deck.pop());
+  s.moves++;
+}
+function listLog(s, id, txt, who) {
+  s.log.push({ id, txt, who: who || null });
+  if (s.log.length > 6) s.log.shift();
+}
+function listOut(s, id) {
+  s.discards[id].push(...s.hands[id].splice(0));
+  s.out.push(id);
+  listLog(s, id, 'odpada z rundy');
+}
+// kogo można wskazać daną kartą (Książę pozwala też wskazać siebie)
+function listTargets(s, id, card) {
+  const v = power(card);
+  if (![1, 2, 3, 5, 6].includes(v)) return [];
+  return s.seats.filter((p) => !s.out.includes(p) && !s.safe.includes(p) && (p !== id || v === 5));
+}
+// Hrabiny trzeba się pozbyć, gdy w ręce jest też Król albo Książę
+const listLegal = (hand) => (hand.includes('L7') && hand.some((c) => c === 'L5' || c === 'L6') ? ['L7'] : hand.slice());
+
+function listEnd(s) {
+  const alive = s.seats.filter((p) => !s.out.includes(p));
+  // w pojedynkę (próba) runda kończy się też, gdy jedyna osoba odpadnie
+  if (!alive.length || (s.seats.length > 1 && alive.length === 1)) return listScore(s, alive);
+  if (s.deck.length) return false;
+  const sum = (p) => s.discards[p].reduce((n, c) => n + power(c), 0);
+  const best = (list, f) => { const top = Math.max(...list.map(f)); return list.filter((p) => f(p) === top); };
+  return listScore(s, best(best(alive, (p) => power(s.hands[p][0])), sum));
+}
+function listScore(s, winners) {
+  s.reveal = { winners, hands: Object.fromEntries(s.seats.filter((p) => s.hands[p].length).map((p) => [p, s.hands[p][0]])) };
+  for (const p of winners) s.points[p]++;
+  s.stage = 'point';
+  const done = winners.filter((p) => s.points[p] >= s.need);
+  if (done.length === 1) { s.over = true; s.winner = done[0]; } // przy remisie gramy dalej
+  return true;
+}
+function listNext(s) {
+  if (listEnd(s)) return;
+  let i = s.turn;
+  do i = (i + 1) % s.seats.length; while (s.out.includes(s.seats[i]));
+  listTurn(s, i);
+}
+
+function listAction(s, id, isHost, m) {
+  if (s.stage === 'point') {
+    if (m.a === 'deal' && isHost) listDeal(s, Math.max(0, s.seats.indexOf(s.reveal.winners[0])));
+    return null;
+  }
+  if (turnId(s) !== id || m.a !== 'play') return null;
+  const hand = s.hands[id];
+  const card = m.card;
+  if (typeof card !== 'string' || !hand.includes(card)) return 'Nie masz takiej karty.';
+  if (!listLegal(hand).includes(card)) return 'Masz Hrabinę i Króla albo Księcia: musisz zagrać Hrabinę.';
+  const v = power(card);
+  const targets = listTargets(s, id, card);
+  if (targets.length && !targets.includes(m.target)) return 'Wskaż osobę.';
+  const t = targets.length ? m.target : null;
+  if (v === 1 && t && !(Number.isInteger(m.guess) && m.guess >= 2 && m.guess <= 8)) return 'Zgadnij kartę.';
+  delete s.seen[id];
+  remove(hand, [card]);
+  s.discards[id].push(card);
+  listLog(s, id, 'zagrywa: ' + LIST_NAMES[v], t);
+  if (v === 8) listOut(s, id);
+  else if (v === 4) s.safe.push(id);
+  else if (!t) { if (v !== 7) listLog(s, null, 'Nie ma kogo wskazać, karta nic nie robi.'); }
+  else if (v === 1) {
+    listLog(s, id, 'zgaduje: ' + LIST_NAMES[m.guess]);
+    if (power(s.hands[t][0]) === m.guess) listOut(s, t);
+    else listLog(s, null, 'Pudło.');
+  } else if (v === 2) {
+    s.seen[id] = { type: 'look', who: t, theirs: s.hands[t][0] };
+  } else if (v === 3) {
+    const a = hand[0]; const b = s.hands[t][0];
+    s.seen[id] = { type: 'duel', who: t, mine: a, theirs: b };
+    s.seen[t] = { type: 'duel', who: id, mine: b, theirs: a };
+    if (power(a) > power(b)) listOut(s, t);
+    else if (power(b) > power(a)) listOut(s, id);
+    else listLog(s, null, 'Remis, nikt nie odpada.');
+  } else if (v === 5) {
+    if (s.hands[t][0] === 'L8') listOut(s, t);
+    else {
+      s.discards[t].push(s.hands[t].pop());
+      delete s.seen[t];
+      if (s.deck.length) s.hands[t].push(s.deck.pop());
+      else { s.hands[t].push(s.burned); s.burned = null; }
+    }
+  } else if (v === 6) {
+    [s.hands[id], s.hands[t]] = [s.hands[t], s.hands[id]];
+    delete s.seen[t];
+  }
+  listNext(s);
+  return null;
+}
+// gospodarz pomija zawieszoną osobę: odpada jej najsłabsza dozwolona karta, bez działania
+function listSkip(s) {
+  if (s.stage !== 'play') return;
+  const id = turnId(s);
+  const card = listLegal(s.hands[id]).sort((a, b) => power(a) - power(b))[0];
+  remove(s.hands[id], [card]);
+  s.discards[id].push(card);
+  listLog(s, null, 'Gospodarz pominął turę.');
+  listNext(s);
+}
+
 // ---------- wejście ----------
 function skip(s) {
+  if (s.kind === 'list') return listSkip(s);
   if (s.kind === 'kent') { if (s.stage === 'play') kentRefresh(s); return; }
   if (s.kind === 'duren') {
     if (openPairs(s).length) endBout(s, true);
@@ -508,6 +642,7 @@ function action(s, id, isHost, m, live) {
   if (s.kind === 'pan') return panAction(s, id, m);
   if (s.kind === 'kent') return kentAction(s, id, isHost, m, live);
   if (s.kind === 'duren') return durenAction(s, id, m, live);
+  if (s.kind === 'list') return listAction(s, id, isHost, m);
   if (s.kind === 'oszust') return oszustAction(s, id, m);
   return piotrusAction(s, id, m);
 }
@@ -559,6 +694,15 @@ function view(s, id, out) {
       attackerId: s.seats[s.attacker], defenderId: s.seats[s.defender], defending,
       beats: defending ? Object.fromEntries(legal.map((c) => [c, open.filter((p) => beats(s, p.a, c)).map((p) => p.a)])) : {},
       canPass: !s.over && hand.length > 0 && !isDefender(s, id) && s.table.length > 0 && !open.length && !s.passed.includes(id),
+    });
+  } else if (s.kind === 'list') {
+    const turn = s.stage === 'play' && !s.over;
+    Object.assign(out, {
+      turnId: turn ? turnId(s) : null, stage: s.stage, round: s.round, points: s.points, need: s.need,
+      deckN: s.deck.length, open: s.open, discards: s.discards, out: s.out, safe: s.safe, reveal: s.reveal,
+      seen: s.seen[id] || null,
+      legal: turn && myTurn ? listLegal(hand) : [],
+      targets: turn && myTurn ? Object.fromEntries(hand.map((c) => [c, listTargets(s, id, c)])) : {},
     });
   } else if (s.kind === 'piotrus') {
     const target = s.seats[nextWithCards(s, s.turn)];

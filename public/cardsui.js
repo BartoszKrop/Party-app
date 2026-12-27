@@ -11,14 +11,26 @@
   let sel = [];
   let selRound = -1;
   let take = null; // Kent: karta wybrana ze stołu
+  let pickL = null; // List miłosny: wybrana karta i osoba
+  // List miłosny: [nazwa, działanie]
+  const LIST = [null,
+    ['Strażniczka', 'Zgadnij kartę innej osoby. Trafisz, to odpada.'],
+    ['Kapłan', 'Podejrzyj kartę innej osoby.'],
+    ['Baron', 'Porównajcie karty. Słabsza odpada.'],
+    ['Służąca', 'Do twojej następnej tury nikt cię nie ruszy.'],
+    ['Książę', 'Wybrana osoba (albo ty) wyrzuca kartę i dobiera nową.'],
+    ['Król', 'Zamieniasz się kartami z inną osobą.'],
+    ['Hrabina', 'Musisz ją zagrać, gdy masz też Króla albo Księcia.'],
+    ['Księżniczka', 'Jeśli ją wyrzucisz, odpadasz.']];
+  const power = (c) => Number(c.slice(1));
 
   // Animacje: każda karta ma czas pojawienia się, więc odświeżenie ekranu nie zaczyna ruchu od nowa.
   let born = {}; let touched = {}; let fresh = 0;
-  function anim(key, cls) {
+  function anim(key, cls, life) {
     const now = Date.now();
     touched[key] = born[key] || now + 55 * fresh++;
     const age = now - touched[key];
-    return age < 600 ? { cls, st: `style="animation-delay:${-age}ms"` } : { cls: '', st: '' };
+    return age < (life || 600) ? { cls, st: `style="animation-delay:${-age}ms"` } : { cls: '', st: '' };
   }
 
   function face(c, cls, attr) {
@@ -36,7 +48,7 @@
 
   function html(x) {
     const { s } = x;
-    if (selRound !== x.round) { sel = []; take = null; selRound = x.round; born = {}; }
+    if (selRound !== x.round) { sel = []; take = null; pickL = null; selRound = x.round; born = {}; }
     touched = {}; fresh = 0;
     const out = page(x);
     born = touched;
@@ -45,6 +57,7 @@
   function page(x) {
     const { s, me, esc, nameOf } = x;
     if (s.kind === 'kent') return kent(x);
+    if (s.kind === 'list') return list(x);
     const mine = !s.over && (s.kind === 'duren' ? s.legal.length > 0 : s.turnId === me);
     sel = mine ? sel.filter((c) => s.hand.includes(c)) : [];
 
@@ -214,6 +227,113 @@
     return `${got}${pick}${hand(x, false)}`;
   }
 
+  // ---------- List miłosny ----------
+  // Godła kart, rysowane na polu 64×64: latarnia, okno z okiem, szpady, parasol, kapelusz, korona, maska, wieża.
+  const HEART = 'M0 5C-9-1-6-8-2.500-7-1-6.600 0-5 0-5S1-6.600 2.500-7C6-8 9-1 0 5z';
+  const heart = (x, y, k, fill) => `<path transform="translate(${x} ${y}) scale(${k})" d="${HEART}" fill="${fill}" vector-effect="non-scaling-stroke"/>`;
+  const blade = (deg) => `<g transform="rotate(${deg} 32 33)"><path d="M29 45V11l3-7 3 7v34z" fill="#fff"/><path d="M32 13v28" stroke-width="1.500"/><rect x="29.500" y="48" width="5" height="8" fill="#c4263f"/><path d="M22 45h20v4H22z" fill="#ffd166"/><circle cx="32" cy="58" r="3" fill="#ffd166"/></g>`;
+  const EMBLEM = [null,
+    '<path d="M10 27l-5-3M9 38H3M54 27l5-3M55 38h6"/><path d="M25 15a7 8 0 0 1 14 0"/><rect x="21" y="23" width="22" height="26" fill="#fff6cf"/><path d="M32 28c5 6 6 8 6 11a6 6 0 0 1-12 0c0-3 1-5 6-11z" fill="#ff9f43"/><path d="M17 23l7-8h16l7 8zM18 49h28v7H18z" fill="#c4263f"/>',
+    '<path d="M12 57V29C12 17 22 9 32 4c10 5 20 13 20 25v28z" fill="#fff"/><path d="M32 4v20M32 46v11M12 35h5M47 35h5M18 17l8 9M46 17l-8 9M18 57V46M46 57V46" stroke-width="1.800"/><path d="M15 35c9-13 25-13 34 0-9 13-25 13-34 0z" fill="#ffd166"/><circle cx="32" cy="35" r="6.500" fill="#7a5bd6"/><circle cx="32" cy="35" r="2" fill="#1d1a2b"/><path d="M7 58h50"/>',
+    blade(-42) + blade(42),
+    '<path d="M32 33v20a5.500 5.500 0 0 0 11 0"/><path d="M32 9V4"/><path d="M5 35C7 18 19 9 32 9s25 9 27 26c-4-4-9-4-13.500 0-4-4-9-4-13.500 0-4-4-9-4-13.500 0-4-4-9-4-13.500 0z" fill="#fff"/><path d="M32 9c-8 6-13 15-13.500 26 4.500-4 9.500-4 13.500 0 4-4 9.500-4 13.500 0C45 24 40 15 32 9z" fill="#ff8fb1"/>' + heart(14, 49, 0.8, '#c4263f') + heart(54, 51, 0.6, '#c4263f'),
+    '<path d="M39 33C35 17 45 5 59 4c2 12-5 24-18 30z" fill="#fff"/><path d="M41 32c2-10 7-17 13-23" stroke-width="1.800"/><path d="M4 45c10 14 46 14 56 0-4-3-9-4-13-4-1-12-6-18-15-18s-14 6-15 18c-4 0-9 1-13 4z" fill="#5a3fc0"/><path d="M17 40c8 5 22 5 30 0v5c-8 5-22 5-30 0z" fill="#ffd166"/>',
+    '<path d="M10 47L5 20l14 11L32 11l13 20 14-11-5 27z" fill="#fff3b0"/><path d="M9 47h46v9H9z" fill="#c4263f"/><circle cx="5" cy="18" r="3" fill="#fff"/><circle cx="59" cy="18" r="3" fill="#fff"/><circle cx="32" cy="9" r="3.500" fill="#fff"/>' + heart(32, 38, 0.95, '#c4263f') + '<path d="M18 51.500h2M31 51.500h2M44 51.500h2"/>',
+    '<path d="M55 34l5 26" stroke-width="4"/><path d="M32 25C22 16 24 8 29 3c1 5 2 6 3 9 1-3 2-4 3-9 5 5 7 13-3 22z" fill="#ffd166"/><path d="M4 24c10-6 20-4 28 3 8-7 18-9 28-3 1 14-5 25-15 25-6 0-10-4-13-9-3 5-7 9-13 9C9 49 3 38 4 24z" fill="#4b2a63"/><path d="M11 32c5-5 12-3 15 3-5 4-12 3-15-3zM53 32c-5-5-12-3-15 3 5 4 12 3 15-3z" fill="#fff"/>',
+    '<path d="M32 13V3"/><path d="M32 3l11 3.500L32 10z" fill="#ffd166"/><path d="M20 30h24v28H20z" fill="#fff"/><path d="M13 31l19-18 19 18z" fill="#c4263f"/><path d="M27 58V47a5 5 0 0 1 10 0v11z" fill="#5a3fc0"/><path d="M8 58h48"/>' + heart(32, 38, 0.7, '#ff6b81') + heart(9, 40, 0.8, '#fff') + heart(55, 44, 0.65, '#fff')];
+  const emblem = (v) => `<svg class="lem" viewBox="0 0 64 64" aria-hidden="true">${EMBLEM[v]}</svg>`;
+  // koperta: zdobyta jest zaklejona sercem, brakująca to sam zarys
+  const letter = (won, cls) => `<svg class="ltr ${won ? 'won' : ''} ${cls || ''}" viewBox="0 0 26 20" aria-hidden="true"><rect x="1.500" y="1.500" width="23" height="17" rx="2.500"/>${won ? '<path d="M2 3l11 8.500L24 3"/>' + heart(13, 11.5, 0.75, '#c4263f') : ''}</svg>`;
+
+  function loveCard(c, cls, attr, st) {
+    const v = power(c);
+    const tag = attr ? 'button' : 'span';
+    return `<${tag} class="lc l${v} ${cls || ''}" ${attr || ''} ${st || ''}><span class="lnum">${v}</span><span class="lart">${emblem(v)}</span><b>${LIST[v][0]}</b><small>${LIST[v][1]}</small></${tag}>`;
+  }
+  // mała karta: na stole i przy graczach
+  const loveMini = (c, cls, st) => `<span class="lmini l${power(c)} ${cls || ''}" ${st || ''} role="img" aria-label="${LIST[power(c)][0]}"><em>${power(c)}</em>${emblem(power(c))}</span>`;
+  // średnia: podejrzana albo odsłonięta na koniec rundy
+  const loveMid = (c, cls, st) => `<span class="lmid l${power(c)} ${cls || ''}" ${st || ''}><em>${power(c)}</em>${emblem(power(c))}<b>${LIST[power(c)][0]}</b></span>`;
+
+  function lovePlayers(x) {
+    const { s, me, esc, nameOf, ava } = x;
+    return `<div class="lplayers n${s.seats.length}">${s.seats.map((id) => {
+      const gone = s.out.includes(id); const safe = s.safe.includes(id);
+      const used = s.discards[id].map((c, i) => { const a = anim(`u${s.round}${id}${i}`, 'drop'); return loveMini(c, a.cls, a.st); }).join('');
+      const pts = Array.from({ length: s.need }, (_, i) => letter(i < s.points[id])).join('');
+      return `<div class="lp ${s.turnId === id ? 'now' : ''} ${safe ? 'safe' : ''} ${gone ? 'gone' : ''} ${x.live.includes(id) ? '' : 'away'}" data-key="${esc(id)}">
+        <div class="lwho">${ava(id)}<b>${esc(nameOf(id))}</b>${id === me ? '<span>(ty)</span>' : ''}</div>
+        <div class="lpts" role="img" aria-label="${s.points[id]}/${s.need}">${pts}</div>
+        <div class="used">${used}</div>${gone ? '<span class="ltag">odpada</span>' : safe ? '<span class="ltag">pod ochroną</span>' : ''}</div>`;
+    }).join('')}</div>`;
+  }
+  // wynik podglądu albo pojedynku, widzi go tylko ta osoba
+  function loveSeen(x) {
+    const n = x.s.seen;
+    if (!n) return '';
+    const name = `<b>${x.esc(x.nameOf(n.who))}</b>`;
+    const a = anim(`s${x.s.round}${n.type}${n.who}${n.theirs}${n.mine || ''}`, 'lflip');
+    const [p, q] = [n.mine ? power(n.mine) : 0, power(n.theirs)];
+    const body = n.type === 'look' ? `<div class="lside"><span>Podejrzana karta, ma ją:</span>${name}</div>${loveMid(n.theirs, a.cls, a.st)}`
+      : `<div class="lside"><b>Ty</b></div>${loveMid(n.mine, p < q ? 'lost' : '')}<i class="lvs">${p > q ? '&gt;' : p < q ? '&lt;' : '='}</i>${loveMid(n.theirs, `${a.cls} ${q < p ? 'lost' : ''}`, a.st)}<div class="lside">${name}</div>`;
+    return `<div class="lseen ${n.type}"><small>Widzisz to tylko ty</small>${body}</div>`;
+  }
+  // koniec rundy: z koperty wysuwa się karta zwycięzcy
+  function loveEnd(x) {
+    const { s, esc, nameOf, ava } = x;
+    const r = s.reveal;
+    const up = anim('e' + s.round, 'go', 1400);
+    const cards = r.winners.filter((id) => r.hands[id]).map((id) => loveMid(r.hands[id])).join('');
+    const env = `<div class="lenv ${up.cls}" ${up.st.replace('animation-delay', '--at')}><svg viewBox="0 0 200 120" aria-hidden="true"><path d="M4 50L100 4l96 46v66H4z" fill="#d95f86"/></svg><div class="lout">${cards}</div><svg viewBox="0 0 200 120" aria-hidden="true"><path d="M4 50l96 46 96-46v66H4z" fill="#ffb3c9"/><path d="M4 116l70-46M196 116l-70-46"/><g class="lseal"><circle cx="100" cy="88" r="17" fill="#c4263f"/>${heart(100, 90, 1.5, '#ffd9e4')}</g></svg></div>`;
+    const who = r.winners.map((id) => `<span class="lwin">${ava(id)}<b>${esc(nameOf(id))}</b></span>`).join('');
+    const head = s.over ? `<h2>${esc(nameOf(s.winner))} wygrywa!</h2>` : `<h2>Koniec rundy</h2>${who ? `<p><span>List dostaje:</span> ${who}</p>` : ''}`;
+    const rest = Object.entries(r.hands).filter(([id]) => !r.winners.includes(id));
+    const others = rest.length ? `<div class="lrest">${rest.map(([id, c]) => { const a = anim(`r${s.round}${id}`, 'lflip'); return `<div>${loveMid(c, a.cls, a.st)}<span>${esc(nameOf(id))}</span></div>`; }).join('')}</div>` : '';
+    return `<div class="res lres">${env}${head}</div>${others}`;
+  }
+
+  function list(x) {
+    const { s, me, esc, nameOf, ava } = x;
+    const playing = s.seats.includes(me);
+    const mine = !s.over && s.turnId === me;
+    const players = lovePlayers(x);
+    const logs = s.log.length ? `<div class="klog llog">${s.log.map((l) => `<div>${l.id ? '<b>' + esc(nameOf(l.id)) + '</b> ' : ''}<span>${esc(l.txt)}</span>${l.who ? ' → <b>' + esc(nameOf(l.who)) + '</b>' : ''}</div>`).join('')}</div>` : '';
+
+    if (s.stage === 'point') {
+      const next = s.over ? '' : x.isHost ? '<button class="btn red" data-k="deal">Następna runda</button>' : '<p class="mid">Czekamy na gospodarza…</p>';
+      return `${loveEnd(x)}${loveSeen(x)}${players}${logs}${dock(next)}`;
+    }
+
+    if (pickL && (!mine || !s.legal.includes(s.hand[pickL.i]))) pickL = null;
+    const nth = {};
+    const cards = s.hand.map((c, i) => {
+      nth[c] = (nth[c] || 0) + 1;
+      const a = anim(`l${s.round}${c}${nth[c]}`, 'deal');
+      const state = pickL ? (pickL.i === i ? 'sel' : 'rest') : '';
+      return loveCard(c, `${state} ${mine && !s.legal.includes(c) ? 'dim' : ''} ${a.cls}`, mine ? `data-love="${i}" aria-pressed="${state === 'sel'}"` : '', a.st);
+    }).join('');
+    const myCards = playing && s.hand.length ? `<div class="lbl mid">${mine ? 'Twoje karty, wybierz jedną' : 'Twoja karta'}</div><div class="lhand">${cards}</div>` : '';
+
+    let act = '';
+    if (mine) {
+      if (!pickL) act = '<button class="btn red" disabled>Wybierz kartę</button>';
+      else {
+        const c = s.hand[pickL.i]; const v = power(c); const targets = s.targets[c] || [];
+        if (pickL.target && !targets.includes(pickL.target)) pickL.target = null;
+        const chosen = pickL.target;
+        if (targets.length) act = `<div class="lbl">Na kogo?</div><div class="lwhom">${targets.map((id) => `<button data-target="${esc(id)}" class="${chosen === id ? 'sel' : ''}" aria-pressed="${chosen === id}">${ava(id)}<b>${esc(nameOf(id))}${id === me ? ' (ty)' : ''}</b></button>`).join('')}</div>`;
+        if (v === 1 && targets.length) {
+          if (chosen) act += `<div class="lbl">Co ma w ręce?</div><div class="lguess">${[2, 3, 4, 5, 6, 7, 8].map((g) => `<button data-guess="${g}" class="l${g}"><em>${g}</em>${emblem(g)}<span>${LIST[g][0]}</span></button>`).join('')}</div>`;
+        } else act += `<button class="btn red" data-love-play ${targets.length && !chosen ? 'disabled' : ''}>Zagraj</button>`;
+      }
+    }
+    const table = `<div class="ltable"><div class="ldeck"><span class="lback ${s.deckN > 1 ? 'more' : ''}">${s.deckN}</span><small>w talii</small></div>
+      <div class="turn ${mine ? 'me' : ''}">${mine ? 'Twoja tura!' : 'Tura: ' + esc(nameOf(s.turnId))}</div>
+      ${s.open.length ? `<div class="lopen"><span>${s.open.map((c) => loveMini(c)).join('')}</span><small>odłożone</small></div>` : '<div></div>'}</div>`;
+    const skip = x.isHost && !mine ? '<button class="back" data-k="skip">⏭ Pomiń turę (gdy ktoś się zawiesił)</button>' : '';
+    return `${players}${table}${loveSeen(x)}${myCards}${dock(act)}${logs}${skip}`;
+  }
+
   function bind(root, x) {
     const { s, me, send, rerender } = x;
     const mine = !s.over && (s.kind === 'duren' ? s.legal.length > 0 : s.turnId === me);
@@ -260,6 +380,17 @@
     quick('[data-ktake]', (b) => { take = take === b.dataset.ktake ? null : b.dataset.ktake; swap(); });
     all('[data-kontra]', (b) => send({ t: 'k', a: 'kontra', team: Number(b.dataset.kontra) }));
     all('[data-on]', (b) => play({ on: b.dataset.on }));
+    const love = (guess) => { if (!pickL) return; send({ t: 'k', a: 'play', card: s.hand[pickL.i], target: pickL.target, guess }); pickL = null; };
+    all('[data-love]', (b) => {
+      const i = Number(b.dataset.love);
+      if (!s.legal.includes(s.hand[i])) return;
+      const targets = s.targets[s.hand[i]] || [];
+      pickL = pickL && pickL.i === i ? null : { i, target: targets.length === 1 ? targets[0] : null };
+      rerender();
+    });
+    all('[data-target]', (b) => { pickL.target = b.dataset.target; rerender(); });
+    all('[data-guess]', (b) => love(Number(b.dataset.guess)));
+    all('[data-love-play]', () => love());
     all('[data-suit]', (b) => play({ suit: b.dataset.suit }));
     all('[data-ask]', (b) => play({ rank: b.dataset.ask || null }));
     all('[data-claim]', (b) => play({ rank: b.dataset.claim }));

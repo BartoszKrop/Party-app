@@ -23,7 +23,7 @@ Rundowe (logika w `party.js`, widok w `public/partyui.js`):
 - **Co to leci?** – 10 sekund losowego fragmentu piosenki i pytanie o rok (dokładny albo z zakresem), dekadę, „przed czy po”, wykonawcę lub tytuł. Logika w `nuta.js`, widok w `public/nutaui.js`.
 
 Karciane (logika w `cards.js`, widok w `public/cardsui.js`, każdy widzi tylko swoje karty):
-- **Makao** (do 8), **Pan** (2–4), **Kent** (4–10, w parach), **Oszust** (do 8), **Dureń** (2–6), **Piotruś** (do 8).
+- **Makao** (do 8), **Pan** (2–4), **Kent** (4–10, w parach), **Oszust** (do 8), **Dureń** (2–6), **Piotruś** (do 8), **List miłosny** (2–4).
 
 `public/ui.js`: ikony, awatary, dźwięk, niegasnący ekran, konfetti, kod QR. Zewnętrzne pliki: `public/vendor/qrcode.js` (MIT), czcionka Bricolage Grotesque (OFL).
 

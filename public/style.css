@@ -610,3 +610,94 @@ body.tv .dial{max-height:55vh}
 @keyframes twinkle{from{opacity:.2}}
 @keyframes sunrise{to{top:28%}}
 @media (prefers-reduced-motion:reduce){*,::view-transition-old(root),::view-transition-new(root){animation:none!important;transition:none!important}.dial .cover{display:none}.mc{transform:rotateY(180deg)}}
+
+/* List miłosny */
+.l1{--k:#8fbcff}.l2{--k:#cbbcff}.l3{--k:#c3cedb}.l4{--k:#7fe3b0}.l5{--k:#5fd9cc}.l6{--k:#ffd166}.l7{--k:#ff9a86}.l8{--k:#ff8fb1}
+.lem{display:block;fill:none;stroke:var(--ink);stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round;overflow:visible}
+.ltr{width:18px;height:14px;fill:none;stroke:var(--ink);stroke-width:1.8;stroke-linejoin:round;flex:none;overflow:visible}
+.ltr:not(.won){stroke:var(--mut);stroke-dasharray:2.5 2.5;stroke-width:1.4;opacity:.75}
+.ltr.won{fill:#ffb3c9}.ltr.won path:last-child{stroke-width:1.2}
+/* gracze: wynik w kopertach, pod spodem zagrane karty */
+.lplayers{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2);margin:var(--gap) 0}
+.lplayers.n1 .lp,.lplayers.n3 .lp:last-child{grid-column:1/-1}
+.lp{position:relative;min-width:0;padding:6px var(--s2) var(--s2);border:var(--edge);border-radius:var(--r);background:var(--card);transition:background .25s}
+.lp.now{background:var(--warn);box-shadow:var(--shadow)}
+.lp.safe{background:#dff8ea;outline:2px dashed var(--good);outline-offset:-6px}
+.lp.gone{background:var(--card2);border-style:dashed;border-color:var(--mut)}
+.lp.gone .av{filter:grayscale(1)}.lp.gone .lwho b{text-decoration:line-through;color:var(--mut)}
+.lp.away .lwho{opacity:.5}
+.lwho{display:flex;align-items:center;gap:6px;min-width:0}
+.lwho .av{width:28px;height:28px}
+.lwho b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lwho span:not(.av){font-size:var(--fs-s);flex:none}
+.lpts{display:flex;gap:3px;margin:5px 0}
+.used{display:flex;flex-wrap:wrap;gap:3px;min-height:34px}
+.ltag{position:absolute;right:5px;bottom:5px;padding:0 6px;border:1.5px solid var(--ink);border-radius:6px;background:var(--ok);font-size:11px;font-weight:700;line-height:17px;rotate:-4deg}
+.gone .ltag{background:var(--bad);color:#fff}
+/* małe i średnie karty */
+.lmini{position:relative;display:inline-block;width:26px;height:34px;flex:none;border:1.5px solid var(--ink);border-radius:5px;background:var(--k)}
+.lmini em{position:absolute;left:2px;top:0;font:800 13px/14px Bricolage,system-ui,sans-serif}
+.lmini .lem{position:absolute;right:2px;bottom:2px;width:17px;height:17px;stroke-width:3.4}
+.lmid{position:relative;display:inline-flex;flex-direction:column;align-items:center;justify-content:flex-end;width:78px;height:92px;flex:none;padding:0 2px 5px;border:var(--edge);border-radius:var(--r);background:linear-gradient(var(--k) 68px,#fff 68px);box-shadow:2px 2px 0 var(--ink);color:var(--ink)}
+.lmid em{position:absolute;left:6px;top:4px;font:800 18px/1 Bricolage,system-ui,sans-serif}
+.lmid .lem{width:46px;height:46px;margin-bottom:9px}
+.lmid b{font-size:12px;line-height:14px;white-space:nowrap}
+.lmid.lost{filter:grayscale(.9);opacity:.6;rotate:-5deg}
+/* stół: talia, czyja tura, odkryte karty */
+.ltable{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:var(--s2);margin:var(--s3) 0 0}
+.ltable .turn{margin:0;max-width:170px;overflow-wrap:anywhere;line-height:1.15}
+.ltable small{display:block;font-size:11px;color:var(--mut);line-height:1.2}
+.ldeck{display:flex;align-items:center;gap:var(--s2);padding-left:2px}
+.lback{display:grid;place-items:center;width:28px;height:36px;border:1.5px solid var(--ink);border-radius:5px;background:repeating-linear-gradient(45deg,#ff8fb1 0 5px,#ffb3c9 5px 10px);font:800 15px/1 Bricolage,system-ui,sans-serif}
+.lback.more{box-shadow:2px 2px 0 -.5px #fff,2px 2px 0 1px var(--ink)}
+.lopen{justify-self:end;text-align:right}.lopen>span{display:flex;gap:2px;justify-content:flex-end}
+/* ręka */
+.lhand{display:flex;justify-content:center;gap:var(--s3);padding:2px 0 var(--s2)}
+.lc{position:relative;display:flex;flex-direction:column;align-items:center;flex:0 1 172px;min-width:0;min-height:194px;padding:7px 7px var(--s2);border:var(--edge);border-radius:14px;background:#fff;color:var(--ink);box-shadow:var(--shadow);text-align:center;font:inherit;transition:translate .18s,rotate .18s,opacity .18s,box-shadow .18s}
+button.lc{cursor:pointer}
+.lart{display:grid;place-items:center;width:100%;height:104px;margin-bottom:var(--s2);border:var(--edge);border-radius:48px 48px 8px 8px;background:radial-gradient(circle at 50% 52%,#ffffffb0 0 36px,#fff0 37px),var(--k)}
+.lart .lem{width:72px;height:72px;margin-top:6px}
+.lnum{position:absolute;left:-2px;top:-2px;display:grid;place-items:center;width:38px;height:38px;border:var(--edge);border-radius:14px 9px 14px 9px;background:var(--ink);color:#fff;font:800 22px/1 Bricolage,system-ui,sans-serif}
+.lc>b{font:800 18px/1.1 Bricolage,system-ui,sans-serif}
+.lc small{margin-top:3px;font-size:var(--fs-s);line-height:1.25;color:var(--mut)}
+.lc.sel{translate:0 -5px;rotate:-1.2deg;box-shadow:0 0 0 3px var(--acc),5px 7px 0 2px var(--ink)}
+.lc.rest{opacity:.6}.lc.dim{opacity:.45;filter:grayscale(.7);box-shadow:none}
+/* na kogo i co ma w ręce */
+.lwhom{display:flex;gap:var(--s2)}
+.lwhom button{display:flex;align-items:center;justify-content:center;gap:6px;flex:1 1 0;min-width:0;min-height:44px;padding:4px 6px;border:var(--edge);border-radius:var(--r);background:var(--card);cursor:pointer}
+.lwhom .av{width:26px;height:26px}
+.lwhom b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.lwhom .sel{background:var(--c);box-shadow:2px 2px 0 var(--ink)}
+.lguess{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding-bottom:var(--s2)}
+.lguess button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;width:calc((100% - 18px)/4);height:66px;padding:0 0 4px;border:var(--edge);border-radius:var(--r);background:var(--k);box-shadow:2px 2px 0 var(--ink);cursor:pointer}
+.lguess button:active{transform:translate(2px,2px);box-shadow:none}
+.lguess em{position:absolute;left:6px;top:3px;font:800 17px/1 Bricolage,system-ui,sans-serif}
+.lguess .lem{width:36px;height:36px;margin-bottom:4px}
+.lguess span{font-size:12px;font-weight:700;line-height:14px}
+/* podgląd i pojedynek */
+.lseen{position:relative;display:flex;align-items:center;justify-content:center;gap:var(--s3);margin:18px 0 var(--s2);padding:var(--s3) var(--s2) var(--s2);border:2px dashed var(--ink);border-radius:var(--r);background:#ffe3ec}
+.lseen>small{position:absolute;top:-10px;left:50%;translate:-50% 0;padding:0 8px;border-radius:6px;background:var(--ink);color:#fff;font-size:11px;font-weight:600;line-height:18px;white-space:nowrap}
+.lside{flex:1 1 0;min-width:0;overflow-wrap:anywhere;font-size:14px;line-height:1.25;text-align:right}
+.lside span{display:block;color:var(--mut);font-size:var(--fs-s)}
+.lside:last-child,.look .lmid{text-align:left}.look .lside{flex:0 1 auto}
+.duel{gap:var(--s2)}.duel .lside{font-size:12.5px}
+.lvs{font:800 24px/1 Bricolage,system-ui,sans-serif}
+/* koniec rundy */
+.lres{padding-top:0}.lres p{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px var(--s2);margin:var(--s1) 0}
+.lwin{display:inline-flex;align-items:center;gap:6px}
+.lenv{position:relative;width:200px;height:174px;margin:0 auto var(--s2)}
+.lenv>svg{position:absolute;left:0;bottom:0;width:100%;fill:none;stroke:var(--ink);stroke-width:2.5;stroke-linejoin:round;overflow:visible}
+.lout{position:absolute;left:0;right:0;bottom:66px;display:flex;justify-content:center}
+.lout .lmid{box-shadow:none}.lout .lmid+.lmid{margin-left:-14px;rotate:6deg}.lout .lmid:not(:only-child):first-child{rotate:-6deg}
+.lseal{transform-origin:100px 88px}
+.lenv.go .lout{animation:lrise .7s cubic-bezier(.2,1.2,.4,1) calc(var(--at,0ms) + 250ms) backwards}
+.lenv.go .lseal{animation:lseal .35s ease-out var(--at,0ms) backwards}
+.lrest{display:flex;justify-content:center;gap:var(--s4);margin:var(--s2) 0 var(--s3)}
+.lrest>div{display:flex;flex-direction:column;align-items:center;gap:5px;max-width:100px}
+.lrest>div>span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-s);font-weight:600}
+.lflip{animation:lflip .5s ease-out backwards}
+.llog{padding-left:var(--s3);border-left:3px solid #ff8fb1}
+.llog>div:last-child{color:var(--tx);font-weight:600}
+@keyframes lrise{from{transform:translateY(74px)}}
+@keyframes lseal{from{transform:scale(2.2);opacity:0}}
+@keyframes lflip{from{transform:perspective(500px) rotateY(90deg)}}
