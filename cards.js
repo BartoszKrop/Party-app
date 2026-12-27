@@ -8,8 +8,8 @@ const crypto = require('crypto');
 const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
 const SUITS = ['S', 'H', 'D', 'C'];
 const ASKABLE = ['5', '6', '7', '8', '9', '10'];
-const MAX = { makao: 8, pan: 4, kent: 10, oszust: 8, duren: 6, piotrus: 8, list: 4 };
-const NAMES = { makao: 'Makao', pan: 'Pan', kent: 'Kent', oszust: 'Oszust', duren: 'Dureń', piotrus: 'Piotruś', list: 'List miłosny' };
+const MAX = { makao: 8, pan: 4, kent: 10, oszust: 8, duren: 6, piotrus: 8, list: 4, tysiac: 3 };
+const NAMES = { makao: 'Makao', pan: 'Pan', kent: 'Kent', oszust: 'Oszust', duren: 'Dureń', piotrus: 'Piotruś', list: 'List miłosny', tysiac: 'Tysiąc' };
 const CARD_GAMES = Object.keys(MAX);
 
 const rank = (c) => c.slice(0, -1);
@@ -54,6 +54,7 @@ function nextWithCards(s, from) {
 
 function start(kind, ids, house) {
   if (ids.length > MAX[kind]) return NAMES[kind] + ': maks. ' + MAX[kind] + ' graczy.';
+  if (kind === 'tysiac' && ids.length !== 3) return 'Tysiąc na telefonach: dokładnie 3 graczy.';
   const seats = shuffle(ids);
   const s = { kind, seats, turn: 0, hands: {}, log: [], over: false, winner: null, loser: null, moves: 0 };
   for (const id of seats) s.hands[id] = [];
@@ -83,6 +84,8 @@ function start(kind, ids, house) {
     startKent(s);
   } else if (kind === 'duren') {
     startDuren(s);
+  } else if (kind === 'tysiac') {
+    startTysiac(s, h);
   } else if (kind === 'list') {
     startList(s);
   } else if (kind === 'piotrus') {
@@ -605,8 +608,159 @@ function listSkip(s) {
   listNext(s);
 }
 
+// ---------- Tysiąc (3 osoby) ----------
+const T_RANKS = ['9', 'J', 'Q', 'K', '10', 'A']; // od najsłabszej
+const T_PTS = { 9: 0, J: 2, Q: 3, K: 4, 10: 10, A: 11 };
+const MELD = { H: 100, D: 80, C: 60, S: 40 };
+const tPower = (c) => T_RANKS.indexOf(rank(c));
+const tSort = (h) => h.slice().sort((a, b) => SUITS.indexOf(suit(a)) - SUITS.indexOf(suit(b)) || tPower(a) - tPower(b));
+const melds = (hand) => SUITS.filter((x) => hand.includes('K' + x) && hand.includes('Q' + x));
+// powyżej 120 wolno licytować tylko z meldunkiem w ręce
+const bidMax = (hand) => 120 + melds(hand).reduce((n, x) => n + MELD[x], 0);
+
+function startTysiac(s, house) {
+  s.barrel = [0, 800, 880].includes(house.tysiacBarrel) ? house.tysiacBarrel : 800;
+  s.points = Object.fromEntries(s.seats.map((id) => [id, 0]));
+  s.dealer = s.seats.length - 1;
+  s.round = 0;
+  tysiacDeal(s);
+}
+function tysiacDeal(s) {
+  const d = shuffle(deck(T_RANKS));
+  for (const id of s.seats) s.hands[id] = d.splice(0, 7);
+  const first = (s.dealer + 1) % s.seats.length; // on ma „musowe” 100
+  Object.assign(s, { stage: 'bid', musik: d, musikShown: false, bid: 100, high: first, passed: [], turn: (first + 1) % s.seats.length,
+    given: {}, trump: null, trick: [], lastTrick: null, taken: Object.fromEntries(s.seats.map((id) => [id, 0])),
+    melded: Object.fromEntries(s.seats.map((id) => [id, 0])), tricks: 0, summary: null, log: [] });
+  s.round += 1;
+}
+function bidNext(s) {
+  const n = s.seats.length;
+  if (s.passed.length >= n - 1) { // koniec licytacji: musik dla wygranego
+    s.turn = s.high;
+    s.hands[turnId(s)].push(...s.musik);
+    s.musikShown = true;
+    s.stage = 'give';
+    log(s, turnId(s), 'wygrywa licytację: ' + s.bid);
+    return;
+  }
+  do s.turn = (s.turn + 1) % n; while (s.passed.includes(s.seats[s.turn]) || s.turn === s.high);
+}
+// karty, które wolno teraz położyć: do koloru z przebiciem, bez koloru atut (z przebiciem)
+function tysiacLegal(s, id) {
+  const hand = s.hands[id];
+  if (!s.trick.length) return hand.slice();
+  const lead = suit(s.trick[0].c);
+  const top = (su) => Math.max(-1, ...s.trick.filter((p) => suit(p.c) === su).map((p) => tPower(p.c)));
+  const follow = hand.filter((c) => suit(c) === lead);
+  if (follow.length) {
+    const trumped = lead !== s.trump && s.trick.some((p) => suit(p.c) === s.trump);
+    const higher = follow.filter((c) => tPower(c) > top(lead));
+    return !trumped && higher.length ? higher : follow;
+  }
+  const trumps = s.trump ? hand.filter((c) => suit(c) === s.trump) : [];
+  if (!trumps.length) return hand.slice();
+  const over = trumps.filter((c) => tPower(c) > top(s.trump));
+  return over.length ? over : trumps;
+}
+function trickWinner(s) {
+  const trumps = s.trick.filter((p) => suit(p.c) === s.trump);
+  const lead = suit(s.trick[0].c);
+  const pool = trumps.length ? trumps : s.trick.filter((p) => suit(p.c) === lead);
+  return pool.sort((a, b) => tPower(b.c) - tPower(a.c))[0].id;
+}
+// meldunek: tylko wychodząc królem albo damą z pary, nie w pierwszej lewie
+const canMeld = (s, id, c) => !s.trick.length && s.tricks > 0 && ['K', 'Q'].includes(rank(c)) && melds(s.hands[id]).includes(suit(c));
+
+function tysiacScore(s) {
+  const decl = s.seats[s.high];
+  const rows = {};
+  for (const id of s.seats) {
+    const got = s.taken[id] + s.melded[id];
+    const before = s.points[id];
+    if (id === decl) s.points[id] += got >= s.bid ? s.bid : -s.bid;
+    else if (!s.barrel || before < s.barrel) { // na beczce punkty zdobywa się tylko grając
+      s.points[id] += Math.round(got / 10) * 10;
+      if (s.barrel) s.points[id] = Math.min(s.points[id], s.barrel);
+    }
+    rows[id] = { got, diff: s.points[id] - before };
+  }
+  s.summary = { decl, bid: s.bid, made: s.taken[decl] + s.melded[decl] >= s.bid, rows };
+  s.stage = 'point';
+  if (s.points[decl] >= 1000) { s.over = true; s.winner = decl; }
+}
+function tysiacAction(s, id, isHost, m) {
+  if (s.stage === 'point') {
+    if (m.a === 'deal' && isHost) { s.dealer = (s.dealer + 1) % s.seats.length; tysiacDeal(s); }
+    return null;
+  }
+  if (turnId(s) !== id) return null;
+  const hand = s.hands[id];
+  if (s.stage === 'bid') {
+    if (m.a === 'bid') {
+      const v = s.bid + 10;
+      if (v > bidMax(hand)) return 'Powyżej 120 możesz licytować tylko z meldunkiem w ręce.';
+      s.bid = v; s.high = s.turn;
+      log(s, id, 'licytuje ' + v);
+      bidNext(s);
+    } else if (m.a === 'fold') {
+      s.passed.push(id);
+      log(s, id, 'pasuje');
+      bidNext(s);
+    }
+  } else if (s.stage === 'give') {
+    // po jednej karcie dla każdego przeciwnika
+    if (m.a !== 'give') return null;
+    if (!hand.includes(m.card) || !s.seats.includes(m.to) || m.to === id || s.given[m.to]) return null;
+    remove(hand, [m.card]);
+    s.hands[m.to].push(m.card);
+    s.given[m.to] = m.card;
+    if (Object.keys(s.given).length === s.seats.length - 1) s.stage = 'declare';
+  } else if (s.stage === 'declare') {
+    if (m.a !== 'declare') return null;
+    const v = Number(m.v);
+    if (!Number.isInteger(v) || v % 10 || v < s.bid || v > Math.max(s.bid, bidMax(hand))) return 'Takiej wartości nie możesz teraz zadeklarować.';
+    s.bid = v; s.stage = 'play';
+    log(s, id, 'gra za ' + v);
+  } else if (s.stage === 'play') {
+    if (m.a !== 'play') return null;
+    const c = Array.isArray(m.cards) && m.cards.length === 1 ? m.cards[0] : null;
+    if (!c || !tysiacLegal(s, id).includes(c)) return 'Tej karty nie można teraz zagrać.';
+    if (m.meld) {
+      if (!canMeld(s, id, c)) return 'Teraz nie można zameldować.';
+      s.trump = suit(c);
+      s.melded[id] += MELD[s.trump];
+      log(s, id, 'melduje ' + MELD[s.trump]);
+    }
+    if (!s.trick.length) s.lastTrick = null;
+    remove(hand, [c]);
+    s.trick.push({ id, c });
+    if (s.trick.length < s.seats.length) { s.turn = (s.turn + 1) % s.seats.length; return null; }
+    const w = trickWinner(s);
+    s.taken[w] += s.trick.reduce((n, p) => n + T_PTS[rank(p.c)], 0);
+    s.lastTrick = { winner: w, cards: s.trick };
+    s.trick = [];
+    s.tricks += 1;
+    s.turn = s.seats.indexOf(w);
+    if (s.seats.every((p) => !s.hands[p].length)) tysiacScore(s);
+  }
+  return null;
+}
+// gospodarz pomija zawieszoną osobę: najprostszy dozwolony ruch
+function tysiacSkip(s) {
+  if (s.stage === 'point') return;
+  const id = turnId(s);
+  const low = () => tSort(s.hands[id]).sort((a, b) => tPower(a) - tPower(b));
+  if (s.stage === 'bid') tysiacAction(s, id, false, { a: 'fold' });
+  else if (s.stage === 'give') for (const to of s.seats.filter((p) => p !== id && !s.given[p])) tysiacAction(s, id, false, { a: 'give', to, card: low()[0] });
+  else if (s.stage === 'declare') tysiacAction(s, id, false, { a: 'declare', v: s.bid });
+  else tysiacAction(s, id, false, { a: 'play', cards: [low().find((c) => tysiacLegal(s, id).includes(c))] });
+  log(s, null, 'Gospodarz pominął turę.');
+}
+
 // ---------- wejście ----------
 function skip(s) {
+  if (s.kind === 'tysiac') return tysiacSkip(s);
   if (s.kind === 'list') return listSkip(s);
   if (s.kind === 'kent') { if (s.stage === 'play') kentRefresh(s); return; }
   if (s.kind === 'duren') {
@@ -643,6 +797,7 @@ function action(s, id, isHost, m, live) {
   if (s.kind === 'kent') return kentAction(s, id, isHost, m, live);
   if (s.kind === 'duren') return durenAction(s, id, m, live);
   if (s.kind === 'list') return listAction(s, id, isHost, m);
+  if (s.kind === 'tysiac') return tysiacAction(s, id, isHost, m);
   if (s.kind === 'oszust') return oszustAction(s, id, m);
   return piotrusAction(s, id, m);
 }
@@ -663,7 +818,18 @@ function view(s, id, out) {
     counts: Object.fromEntries(s.seats.map((p) => [p, s.hands[p].length])),
     hand: sortHand(hand),
   });
-  if (s.kind === 'makao') {
+  if (s.kind === 'tysiac') {
+    const declarer = s.seats[s.high];
+    Object.assign(out, {
+      turnId: s.stage === 'point' ? null : turnId(s), hand: tSort(hand), stage: s.stage, points: s.points, barrel: s.barrel, bid: s.bid, declarer, passed: s.passed,
+      musik: s.musikShown ? s.musik : null, trump: s.trump, trick: s.trick, lastTrick: s.lastTrick, summary: s.summary,
+      taken: s.taken, melded: s.melded, canBid: myTurn && s.stage === 'bid' && s.bid + 10 <= bidMax(hand),
+      maxDeclare: myTurn && s.stage === 'declare' ? Math.max(s.bid, bidMax(hand)) : null,
+      giveTo: myTurn && s.stage === 'give' ? s.seats.filter((p) => p !== id && !s.given[p]) : [],
+      legal: myTurn && s.stage === 'play' ? tysiacLegal(s, id) : myTurn && s.stage === 'give' ? hand.slice() : [],
+      meldable: myTurn && s.stage === 'play' ? hand.filter((c) => canMeld(s, id, c)) : [],
+    });
+  } else if (s.kind === 'makao') {
     Object.assign(out, {
       top: s.pile[s.pile.length - 1], deckN: s.deck.length, pendDraw: s.pendDraw, pendSkip: s.pendSkip,
       rules: s.rules, suit: s.suit, ask: s.ask && s.ask.rank, drew: myTurn ? s.drew : null, catchable: s.catchable,

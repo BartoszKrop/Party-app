@@ -34,6 +34,7 @@
     yesNo('makaoQueen', 'Dama na wszystko', is('makao')),
     yesNo('makaoJack', 'Walet żąda figury', is('makao')),
     yesNo('makaoKings', 'Króle walczą', is('makao')),
+    pick('tysiacBarrel', 'Beczka od', [[800, '800'], [880, '880'], [0, 'Bez']], is('tysiac')),
     yesNo('panTakeAll', 'Biorąc, bierzesz cały stos', is('pan')),
   ];
 
