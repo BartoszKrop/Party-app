@@ -250,7 +250,7 @@ function createRoom(host, wanted) {
     hold: new Set(), screens: new Set(), bad: new Set(), rates: {},
     settings: { game: 'pytania', remote: false, // remote: gracie na odległość, przez rozmowę
        czolkoTime: 60, czolkoCat: '', level: 0, falaMode: 'solo', panstwaRounds: 5, panstwaCats: [], kalDraw: false, agentsMode: 'words',
-       mordred: false, oberon: false, makaoQueen: true, makaoJack: true, makaoKings: true, panTakeAll: false,
+       mordred: false, oberon: false, tysiacBarrel: 800, makaoQueen: true, makaoJack: true, makaoKings: true, panTakeAll: false,
        impostors: 'auto', impostorKnows: true, seer: true, doctor: true, percival: true, milionMode: 'mix', czolkoMode: 'czolo', panstwaMode: 'klasyk', zdanieDeck: 'pl', nutaMode: 'mix', nutaPool: 'mix', nutaEra: 'mix', nutaStyle: 'mix' },
     players: [host],
     round: 0,
@@ -531,7 +531,7 @@ function wolfView(room, me, v) {
 }
 
 // ---------- Narzedzia narratora (czarne, kalambury, ranking) ----------
-const SHOW_MIN = { czarne: 1, kalambury: 1, ranking: 1, stol: 1, agenci: 1, makao: 1, pan: 1, oszust: 1, piotrus: 1, kent: 1, duren: 1, list: 1, fala: 1, milion: 1, zdanie: 1, czolko: 1, panstwa: 1, nuta: 1 };
+const SHOW_MIN = { czarne: 1, kalambury: 1, ranking: 1, stol: 1, agenci: 1, makao: 1, pan: 1, oszust: 1, piotrus: 1, kent: 1, duren: 1, list: 1, tysiac: 3, fala: 1, milion: 1, zdanie: 1, czolko: 1, panstwa: 1, nuta: 1 };
 const isShow = (g) => Object.prototype.hasOwnProperty.call(SHOW_MIN, g);
 function minFor(game) {
   if (game === 'wilkolak') return WOLF_MIN;
@@ -897,6 +897,7 @@ function applySettings(room, m) {
   if (['klasyk', 'impreza'].includes(m.panstwaMode)) s.panstwaMode = m.panstwaMode;
   if ([3, 5, 8].includes(m.panstwaRounds)) s.panstwaRounds = m.panstwaRounds;
   if (Array.isArray(m.panstwaCats)) s.panstwaCats = [...new Set(m.panstwaCats.map((x) => String(x || '').replace(/\s+/g, ' ').trim().slice(0, 30)).filter(Boolean))].slice(0, 6);
+  if ([0, 800, 880].includes(m.tysiacBarrel)) s.tysiacBarrel = m.tysiacBarrel;
   if (['pl', 'en'].includes(m.zdanieDeck)) s.zdanieDeck = m.zdanieDeck;
   if (['words', 'emoji'].includes(m.agentsMode)) s.agentsMode = m.agentsMode;
   if (['mix', 'lata', 'kto', 'bingo'].includes(m.nutaMode)) s.nutaMode = m.nutaMode;

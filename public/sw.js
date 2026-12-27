@@ -2,7 +2,7 @@
 // Apka otwiera się od razu z pamięci telefonu, nawet gdy darmowy serwer dopiero się budzi.
 const CACHE = 'gierki-__V__';
 const SHELL = ['./', 'style.css?v=__V__', 'config.js?v=__V__', 'i18n.js?v=__V__', 'vendor/qrcode.js?v=__V__', 'ui.js?v=__V__', 'fx.js?v=__V__',
-  'cardsui.js?v=__V__', 'nutaui.js?v=__V__', 'partyui.js?v=__V__', 'lobby.js?v=__V__', 'tysiac.js?v=__V__', 'app.js?v=__V__', 'fonts/bricolage-latin.woff2', 'fonts/bricolage-latin-ext.woff2'];
+  'cardsui.js?v=__V__', 'nutaui.js?v=__V__', 'partyui.js?v=__V__', 'lobby.js?v=__V__', 'tysiac.js?v=__V__', 'licznik.js?v=__V__', 'app.js?v=__V__', 'fonts/bricolage-latin.woff2', 'fonts/bricolage-latin-ext.woff2'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });

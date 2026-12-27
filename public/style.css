@@ -701,3 +701,10 @@ button.lc{cursor:pointer}
 @keyframes lrise{from{transform:translateY(74px)}}
 @keyframes lseal{from{transform:scale(2.2);opacity:0}}
 @keyframes lflip{from{transform:perspective(500px) rotateY(90deg)}}
+
+/* Tysiąc na telefonach, pytania o tryb i talię */
+.tcard{display:inline-flex;flex-direction:column;align-items:center;gap:2px}
+.tcard small{font-size:11px;font-weight:700}
+.ask .btn{flex-direction:column;gap:2px}
+.ask .btn small{display:block;font-size:var(--fs-s);font-weight:500}
+.modebar{display:flex;justify-content:center;margin:var(--gap) 0}

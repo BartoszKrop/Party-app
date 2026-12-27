@@ -11,7 +11,7 @@ Mini hubik gier imprezowych, każdy gra na swoim telefonie.
 - **Okrągły Stół** – ukryte role (Merlin, Parsifal, Zabójca, Morgana, Mordred, Oberon), misje i sabotaż, 5–10 osób. Głosowanie na skład na głos.
 - **Tajni agenci** – dwie drużyny, plansza 25 słów, kapitanowie widzą klucz. Od 4 osób.
 - **Kontakt** – tylko zasady (strona w aplikacji).
-- **Tysiąc** – tabelka do zapisywania wyników na jednym telefonie (2–4 graczy, beczka od 800 lub 880 albo bez). Bez pokoju i serwera, zapis zostaje w telefonie (`public/tysiac.js`).
+- **Tysiąc** – z prawdziwą talią tabelka wyników na jednym telefonie (2–4 graczy, `public/tysiac.js`); bez talii gra na telefonach dla 3 osób (`cards.js`).
 
 Rundowe (logika w `party.js`, widok w `public/partyui.js`):
 - **Na jednej fali** – ukryty punkt na skali i jedno skojarzenie (`data/fala.json`: `[lewy, prawy]`).
@@ -29,7 +29,9 @@ Karciane (logika w `cards.js`, widok w `public/cardsui.js`, każdy widzi tylko s
 
 Pełne zasady każdej gry są w `public/rules.js` (przycisk „Zasady” w aplikacji).
 
-**Obok siebie / Zdalnie** (przełącznik w lobby, `settings.remote`): zdalnie gracie przez rozmowę grupową, a apka przejmuje to, co przy stole robi się na głos: podpowiedzi w Tajnych agentach, głosowanie w Okrągłym Stole i wspólny typ w Rankingu. Czółko pokazuje wtedy hasło tylko innym.
+**Liczniki do prawdziwych kart** (`public/licznik.js`): przy grze obok siebie apka pyta „Macie talię?”. Makao (wygrane albo punkty karne), Pan, Dureń i Piotruś (przegrane), Oszust (wygrane), Kent (litery par), List miłosny (listy).
+
+**Obok siebie / Zdalnie** (pytanie po otwarciu apki i przełącznik w lobby, `settings.remote`): zdalnie gracie przez rozmowę grupową, a apka przejmuje to, co przy stole robi się na głos: podpowiedzi w Tajnych agentach, głosowanie w Okrągłym Stole i wspólny typ w Rankingu. Czółko pokazuje wtedy hasło tylko innym.
 
 ## Uruchomienie lokalnie
 ```

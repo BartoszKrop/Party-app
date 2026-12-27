@@ -40,6 +40,7 @@
     kent: { name: 'Kent', desc: 'W parach zbieracie cztery takie same karty i dajecie partnerowi tajny znak. Wszyscy grają naraz.', short: 'Kent' },
     duren: { name: 'Dureń', desc: 'Atakujesz i bronisz się wyższą kartą albo atutem. Kto zostanie z kartami, jest durniem.', short: 'Dureń' },
   });
+  GAMES.tysiac = { name: 'Tysiąc', desc: 'Licytacja, musik i meldunki, a telefony same tasują i liczą. Na telefonach gra się w dokładnie 3 osoby.', short: 'Tysiąc' };
   // [od ilu osób, do ilu, ile minut]
   Object.assign(GAMES, {
     fala: { name: 'Na jednej fali', desc: 'Jedna osoba zna ukryty punkt na skali i daje skojarzenie. Reszta celuje wskazówką jak najbliżej.', short: 'Na fali' },
@@ -61,7 +62,7 @@
   const UI = window.UI;
   const people = (g) => META[g][0] + (META[g][1] >= 16 ? '+' : '–' + META[g][1]);
   const metaLine = (g) => `<span class="meta">${UI.icon('people')}${people(g)}${UI.icon('clock')}${META[g][2]} min</span>`;
-  const CARDS = ['makao', 'pan', 'kent', 'oszust', 'duren', 'piotrus', 'list'];
+  const CARDS = ['makao', 'pan', 'kent', 'oszust', 'duren', 'piotrus', 'list', 'tysiac'];
   GAMES.pytania.short = 'Pytania'; GAMES.slowa.short = 'Słowa'; GAMES.wilkolak.short = 'Wilkołak';
   const SHOW = ['czarne', 'kalambury', 'ranking', 'stol', 'agenci', ...CARDS, ...ROUNDS];
   const ROLES = {
@@ -82,7 +83,10 @@
   let state = null;     // ostatni stan pokoju z serwera, w moim języku
   let raw = null;       // ten sam stan prosto z serwera
   let me = null;        // moje id
-  let screen = 'hub';   // hub | join | tysiac (poza pokojem)
+  let screen = 'hub';   // hub | join | deck | licznik | tysiac (poza pokojem)
+  // gracie obok siebie ('near') czy zdalnie ('far'); pytamy raz po każdym otwarciu apki
+  let mode = null;
+  try { mode = sessionStorage.getItem('pa_mode'); } catch (e) { /* tryb prywatny */ }
   let pickedGame = 'pytania';
   let joinOnly = false; // wejście z kodem: bez wyboru gry
   let err = ''; let errAt = '';
@@ -152,7 +156,7 @@
         LS.set('pa_token', m.token); LS.set('pa_code', m.code);
         err = ''; errAt = ''; lostTries = 0;
         flush();
-        if (pendingGameOnCreate) { send({ t: 'settings', game: pendingGameOnCreate }); pendingGameOnCreate = null; }
+        if (pendingGameOnCreate) { send({ t: 'settings', game: pendingGameOnCreate, ...(mode ? { remote: mode === 'far', kalDraw: mode === 'far' } : {}) }); pendingGameOnCreate = null; }
       } else if (m.t === 'state') onState(m);
       else if (m.t === 'draw') onDraw(m);
       else if (m.t === 'error') fault(m.msg);
@@ -230,17 +234,36 @@
 
   // ---------- widoki poza pokojem ----------
   const fits = (g) => !howMany || (howMany >= META[g][0] && (howMany <= META[g][1]));
-  const shortName = (g) => (g === 'kontakt' ? 'Kontakt' : g === 'tysiac' ? 'Tysiąc' : GAMES[g].short || GAMES[g].name);
-  const tile = (g) => `<button class="gt ${CARDS.includes(g) || g === 'tysiac' ? 'c-card' : 'c-party'}" style="${tint(g)}" ${g === 'kontakt' ? 'data-rules="kontakt"' : g === 'tysiac' ? 'data-go="tysiac"' : `data-go="join" data-game="${g}"`}><span class="ic">${UI.icon(g)}</span><b>${esc(shortName(g))}</b>${metaLine(g)}</button>`;
+  const shortName = (g) => (g === 'kontakt' ? 'Kontakt' : GAMES[g].short || GAMES[g].name);
+  const tile = (g) => `<button class="gt ${CARDS.includes(g) || g === 'tysiac' ? 'c-card' : 'c-party'}" style="${tint(g)}" ${g === 'kontakt' ? 'data-rules="kontakt"' : `data-go="${mode === 'near' && CARDS.includes(g) ? 'deck' : 'join'}" data-game="${g}"`}><span class="ic">${UI.icon(g)}</span><b>${esc(shortName(g))}</b>${metaLine(g)}</button>`;
+  const logo = '<h1 class="logo">Gierki<br>imprezowe</h1>';
+  function askMode() {
+    return `${logo}<p class="sub">Na początek: jak gracie?</p>
+      <div class="card ask"><button class="btn red" data-mode="near">Obok siebie<small>Jesteśmy razem i możemy rozmawiać</small></button>
+      <button class="btn" data-mode="far">Zdalnie<small>Każdy jest gdzie indziej</small></button></div>
+      <button class="btn ghost" id="havecode">Mam kod, dołączam</button>${L.bar()}`;
+  }
+  // przy prawdziwej talii telefony tylko liczą wyniki
+  function deck() {
+    const g = pickedGame;
+    return `<button class="back" data-go="hub">← Wróć</button>
+      <div class="lid c-card">${UI.icon(g)}<h1>${esc(GAMES[g].name)}</h1>${metaLine(g)}</div>
+      <div class="card ask"><div class="lbl">${g === 'list' ? 'Macie pudełko z grą?' : 'Macie talię kart?'}</div>
+      <button class="btn red" data-go="${g === 'tysiac' ? 'tysiac' : 'licznik'}">Tak, mamy karty<small>Gracie prawdziwymi, telefon liczy wyniki</small></button>
+      <button class="btn" data-go="join">Nie mamy<small>Telefony tasują i rozdają, każdy widzi swoje</small></button></div>
+      ${rulesBtn(g)}${L.bar()}`;
+  }
   function hub() {
+    if (!mode) return askMode();
     const sec = (label, list) => { const l = list.filter(fits); return l.length ? `<h2 class="group">${label}</h2><div class="grid3">${l.map(tile).join('')}</div>` : ''; };
     return `
-      <h1 class="logo">Gierki<br>imprezowe</h1>
+      ${logo}
       <p class="sub">Każdy gra na swoim telefonie.</p>
+      <div class="modebar"><button class="btn ghost small" id="modeswap">${mode === 'far' ? 'Gracie zdalnie' : 'Gracie obok siebie'} · zmień</button></div>
       <button class="btn" id="havecode">Mam kod, dołączam</button>
       <div class="lbl">Ile was jest?</div>
       <div class="chips">${[0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((n) => `<button data-many="${n}" class="${howMany === n ? 'sel' : ''}">${n === 0 ? 'Wszystkie' : n === 11 ? '11+' : n}</button>`).join('')}</div>
-      ${sec('Imprezowe', PARTY)}${sec('Karciane', [...CARDS, 'tysiac'])}${L.bar()}`;
+      ${sec('Imprezowe', PARTY)}${sec('Karciane', CARDS)}${L.bar()}`;
   }
 
   const fieldErr = (at) => (err && errAt === at ? `<div class="err" role="alert">${esc(err)}</div>` : '');
@@ -263,6 +286,7 @@
       <button class="back" data-go="hub">← Wróć</button>
       <div class="lid ${CARDS.includes(pickedGame) ? 'c-card' : ''}">${UI.icon(pickedGame)}<h1>${esc(g.name)}</h1>
       <p>${esc(g.desc)}</p>${metaLine(pickedGame)}</div>
+      ${mode === 'far' ? `<div class="note">${REMOTE[pickedGame] || 'Zadzwońcie do siebie (rozmowa grupowa), a każdy gra u siebie.'}</div>` : ''}
       <div class="card">${who()}</div>
       <button class="btn" id="create">Stwórz pokój</button>
       ${rulesBtn(pickedGame)}
@@ -947,8 +971,8 @@
     if (rulesFor) html = rules();
     else if (TV) html = tvView();
     else if (state) html = { lobby, play, vote: votePhase, result: resultPhase, night: wNight, day: wDay, wvote: wVote, wlynch: wLynch, wend: wEnd, show: showPhase }[state.phase]();
-    else html = { hub, join, tysiac: () => window.Tysiac.view({ esc, mark: L.mark, icon: UI.icon }) }[screen]();
-    const shown = rulesFor || (state ? state.settings.game : screen === 'tysiac' ? 'tysiac' : screen === 'join' && !joinOnly ? pickedGame : '');
+    else html = { hub, join, deck, licznik: () => window.Licznik.view(pickedGame, { esc, mark: L.mark, icon: UI.icon, title: GAMES[pickedGame].name }), tysiac: () => window.Tysiac.view({ esc, mark: L.mark, icon: UI.icon }) }[screen]();
+    const shown = rulesFor || (state ? state.settings.game : screen === 'tysiac' ? 'tysiac' : (screen === 'join' && !joinOnly) || screen === 'deck' || screen === 'licznik' ? pickedGame : '');
     document.body.style.setProperty('--c', shown ? TINT[shown] || '#5fd6a0' : '#bba6ff');
     document.body.classList.toggle('tv', TV);
     const czolko = state && state.phase === 'show' && state.s && state.s.kind === 'czolko' && state.s.stage !== 'reveal';
@@ -963,6 +987,7 @@
     if (rulesFor) document.getElementById('rulesbody').innerHTML = L.rules(rulesFor);
     bind();
     if (!rulesFor && !TV && !state && screen === 'tysiac') window.Tysiac.bind($app, { render, ask: FX.ask, back: () => { screen = 'hub'; render(); window.scrollTo(0, 0); } });
+    if (!rulesFor && !TV && !state && screen === 'licznik') window.Licznik.bind($app, pickedGame, { render, ask: FX.ask, back: () => { screen = 'hub'; render(); window.scrollTo(0, 0); } });
     if (cards) { window.CardsUI.bind($app, cardsCtx()); FX.fly($app, prevSpots); }
     if (!rulesFor && !TV && state && state.phase === 'show' && state.s && ROUNDS.includes(state.s.kind)) window.PartyUI.bind($app, cardsCtx());
     guard();
@@ -986,6 +1011,9 @@
     const each = (attr, fn) => all('[data-' + attr + ']', (b) => { b.onclick = () => fn(b.dataset[attr], b); });
     all('[data-go]', (b) => { b.onclick = () => { screen = b.dataset.go; if (b.dataset.game) { pickedGame = b.dataset.game; joinOnly = false; } err = ''; render(); }; });
     each('rules', (g) => openRules(g));
+    const setMode = (m) => { mode = m; try { if (m) sessionStorage.setItem('pa_mode', m); else sessionStorage.removeItem('pa_mode'); } catch (e) { /* tryb prywatny */ } render(); };
+    each('mode', setMode);
+    on('modeswap', () => setMode(mode === 'far' ? 'near' : 'far'));
     for (const id of ['rulesback', 'rulesback2']) on(id, closeRules);
     const lg = document.getElementById('lang');
     if (lg) lg.onchange = () => L.set(lg.value);

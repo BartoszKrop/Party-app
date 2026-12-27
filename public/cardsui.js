@@ -58,6 +58,7 @@
     const { s, me, esc, nameOf } = x;
     if (s.kind === 'kent') return kent(x);
     if (s.kind === 'list') return list(x);
+    if (s.kind === 'tysiac') return tysiac(x);
     const mine = !s.over && (s.kind === 'duren' ? s.legal.length > 0 : s.turnId === me);
     sel = mine ? sel.filter((c) => s.hand.includes(c)) : [];
 
@@ -334,6 +335,41 @@
     return `${players}${table}${loveSeen(x)}${myCards}${dock(act)}${logs}${skip}`;
   }
 
+  // ---------- Tysiąc ----------
+  let tsel = null;
+  function tysiac(x) {
+    const { s, me, esc, nameOf, ava } = x;
+    const playing = s.seats.includes(me);
+    const mine = !s.over && s.stage !== 'point' && s.turnId === me;
+    if (!mine || !s.hand.includes(tsel)) tsel = null;
+    const board = `<div class="opps">${s.seats.map((id) => `<span class="opp ${s.stage !== 'point' && s.turnId === id ? 'now' : ''} ${x.live.includes(id) ? '' : 'away'}">${ava(id)}<b>${esc(nameOf(id))}${id === me ? ' (ty)' : ''}</b><span>${s.points[id]} pkt</span><span>🂠 ${s.counts[id]}</span></span>`).join('')}</div>`;
+    const logs = s.log.length ? `<div class="klog">${s.log.map((l) => `<div>${l.id ? '<b>' + esc(nameOf(l.id)) + '</b> ' : ''}${esc(l.txt)}</div>`).join('')}</div>` : '';
+    if (s.stage === 'point') {
+      const r = s.summary;
+      const next = s.over ? '' : x.isHost ? '<button class="btn red" data-k="deal">Następne rozdanie</button>' : '<p class="mid">Czekamy na gospodarza…</p>';
+      return `<div class="res"><h2>${s.over ? esc(nameOf(s.winner)) + ' wygrywa!' : esc(nameOf(r.decl)) + (r.made ? ' ugrał(a)!' : ' nie ugrał(a)!')}</h2></div>
+        <div class="card"><table class="ttab"><thead><tr><th>Gracz</th><th>Z kart</th><th>Zmiana</th><th>Razem</th></tr></thead><tbody>${s.seats.map((id) => `<tr><td>${esc(nameOf(id))}</td><td>${r.rows[id].got}</td><td>${r.rows[id].diff > 0 ? '+' : ''}${r.rows[id].diff}</td><td><b>${s.points[id]}</b></td></tr>`).join('')}</tbody></table></div>${next}`;
+    }
+    const info = `<div class="note">Gra za <b>${s.bid}</b>: ${esc(nameOf(s.declarer))}${s.trump ? ` · atut <b class="suit${red(s.trump)}">${SYM[s.trump]}</b>` : ''}${s.stage === 'play' && playing ? ` · twoje: <b>${s.taken[me] + s.melded[me]}</b>` : ''}</div>`;
+    const musik = s.musik && s.stage !== 'play' ? `<div class="lbl">Musik</div><div class="hand center">${s.musik.map((c) => face(c)).join('')}</div>` : '';
+    const shown = s.trick.length ? s.trick : s.lastTrick ? s.lastTrick.cards : [];
+    const felt = s.stage === 'play' ? `<div class="felt">${shown.map((p) => `<span class="tcard">${drop(p.c)}<small>${esc(nameOf(p.id))}</small></span>`).join('') || '<p>Stół pusty.</p>'}${!s.trick.length && s.lastTrick ? `<em>Lewę bierze: ${esc(nameOf(s.lastTrick.winner))}</em>` : ''}</div>` : '';
+    const turn = `<div class="turn ${mine ? 'me' : ''}">${mine ? 'Twoja tura!' : 'Tura: ' + esc(nameOf(s.turnId))}</div>`;
+    let act = '';
+    if (mine && s.stage === 'bid') act = `<button class="btn red" data-k="bid" ${s.canBid ? '' : 'disabled'}>Licytuję ${s.bid + 10}</button><button class="btn ghost" data-k="fold">Pas</button>`;
+    else if (mine && s.stage === 'give') act = tsel ? s.giveTo.map((id) => `<button class="btn red" data-tgive="${esc(id)}">Oddaję ${pretty(tsel)}: ${esc(nameOf(id))}</button>`).join('') : '<button class="btn red" disabled>Wybierz kartę do oddania</button>';
+    else if (mine && s.stage === 'declare') {
+      const vals = []; for (let v = s.bid; v <= s.maxDeclare; v += 10) vals.push(v);
+      act = `<div class="lbl">Za ile grasz?</div><div class="seg wrap">${vals.map((v) => `<button data-tdecl="${v}">${v}</button>`).join('')}</div>`;
+    } else if (mine) {
+      act = `<button class="btn red" data-tplay="0" ${tsel ? '' : 'disabled'}>${tsel ? 'Zagraj' : 'Wybierz kartę'}</button>${tsel && s.meldable.includes(tsel) ? `<button class="btn" data-tplay="1">Melduję ${SYM[suit(tsel)]} i zagrywam</button>` : ''}`;
+    }
+    const cards = s.hand.map((c) => face(c, `${tsel === c ? 'sel ' : ''}${mine && ['give', 'play'].includes(s.stage) && !s.legal.includes(c) ? 'dim' : ''}`, `data-tys="${c}"`)).join('');
+    const myCards = playing ? `<div class="lbl">Twoje karty (${s.hand.length})</div><div class="hand center">${cards}</div>` : '';
+    const skip = x.isHost && !mine ? '<button class="back" data-k="skip">⏭ Pomiń turę (gdy ktoś się zawiesił)</button>' : '';
+    return `${board}${turn}${info}${musik}${felt}${myCards}${dock(act)}${logs}${skip}`;
+  }
+
   function bind(root, x) {
     const { s, me, send, rerender } = x;
     const mine = !s.over && (s.kind === 'duren' ? s.legal.length > 0 : s.turnId === me);
@@ -391,6 +427,10 @@
     all('[data-target]', (b) => { pickL.target = b.dataset.target; rerender(); });
     all('[data-guess]', (b) => love(Number(b.dataset.guess)));
     all('[data-love-play]', () => love());
+    all('[data-tys]', (b) => { const c = b.dataset.tys; if (!s.legal.includes(c)) return; tsel = tsel === c ? null : c; rerender(); });
+    all('[data-tgive]', (b) => { const card = tsel; tsel = null; send({ t: 'k', a: 'give', card, to: b.dataset.tgive }); });
+    all('[data-tdecl]', (b) => send({ t: 'k', a: 'declare', v: Number(b.dataset.tdecl) }));
+    all('[data-tplay]', (b) => { const card = tsel; tsel = null; send({ t: 'k', a: 'play', cards: [card], meld: b.dataset.tplay === '1' }); });
     all('[data-suit]', (b) => play({ suit: b.dataset.suit }));
     all('[data-ask]', (b) => play({ rank: b.dataset.ask || null }));
     all('[data-claim]', (b) => play({ rank: b.dataset.claim }));

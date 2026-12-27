@@ -575,8 +575,8 @@ function fuzzCards() {
   const cards = require('./cards');
   const R = (n) => Math.floor(Math.random() * n);
   const one = (a) => a[R(a.length)];
-  const total = { makao: 52, pan: 24, oszust: 52, piotrus: 53, kent: 52, duren: 36, list: 16 };
-  const sizes = { makao: [1, 2, 5, 8], pan: [1, 2, 3, 4], oszust: [1, 2, 4, 8], piotrus: [2, 3, 8], kent: [1, 4, 7, 10], duren: [1, 2, 4, 6], list: [1, 2, 3, 4] };
+  const total = { makao: 52, pan: 24, oszust: 52, piotrus: 53, kent: 52, duren: 36, list: 16, tysiac: 24 };
+  const sizes = { makao: [1, 2, 5, 8], pan: [1, 2, 3, 4], oszust: [1, 2, 4, 8], piotrus: [2, 3, 8], kent: [1, 4, 7, 10], duren: [1, 2, 4, 6], list: [1, 2, 3, 4], tysiac: [3] };
   for (const kind of cards.CARD_GAMES) {
     for (const n of sizes[kind]) {
       let finished = 0;
@@ -626,6 +626,16 @@ function fuzzCards() {
             } else if (w.legal.length && R(3)) assert.strictEqual(cards.action(s, p, false, { a: 'play', cards: [w.legal[0]] }), null);
             else cards.action(s, p, false, { a: R(200) ? 'pass' : 'skip' });
             if (R(300) === 0) cards.action(s, p, true, { a: 'skip' });
+          } else if (kind === 'tysiac') {
+            if (s.stage === 'point') cards.action(s, id, true, { a: 'deal' });
+            else if (R(30) === 0) cards.action(s, id, true, { a: 'skip' });
+            else if (s.stage === 'bid') cards.action(s, id, false, { a: v.canBid && R(3) ? 'bid' : 'fold' });
+            else if (s.stage === 'give') cards.action(s, id, false, { a: 'give', card: one(v.hand), to: one(v.giveTo) });
+            else if (s.stage === 'declare') assert.strictEqual(cards.action(s, id, false, { a: 'declare', v: v.bid }), null);
+            else {
+              const c = one(v.legal);
+              assert.strictEqual(cards.action(s, id, false, { a: 'play', cards: [c], meld: v.meldable.includes(c) }), null);
+            }
           } else if (kind === 'list') {
             if (s.stage === 'point') cards.action(s, id, true, { a: 'deal' });
             else {
@@ -640,9 +650,10 @@ function fuzzCards() {
             .concat(s.kind === 'makao' ? s.pile.concat(s.deck) : s.pile || [])
             .concat(kind === 'kent' ? s.table.concat(s.deck, s.discard) : [])
             .concat(kind === 'list' ? s.deck.concat(s.open, s.burned || [], Object.values(s.discards).flat()) : [])
-            .concat(kind === 'duren' ? s.deck.concat(s.table.flatMap((t) => (t.d ? [t.a, t.d] : [t.a]))) : []);
+            .concat(kind === 'duren' ? s.deck.concat(s.table.flatMap((t) => (t.d ? [t.a, t.d] : [t.a]))) : [])
+            .concat(kind === 'tysiac' ? s.trick.map((p) => p.c).concat(s.stage === 'bid' ? s.musik : []) : []);
           if (kind !== 'list') assert.strictEqual(new Set(all).size, all.length, kind + ': duplikat karty'); // w Liście miłosnym karty się powtarzają
-          if (kind !== 'piotrus') assert.strictEqual(all.length + (kind === 'list' ? 0 : s.out || 0), total[kind], kind + ': karta zginela');
+          if (kind !== 'piotrus') assert.strictEqual(all.length + (kind === 'list' ? 0 : kind === 'tysiac' ? s.tricks * 3 : s.out || 0), total[kind], kind + ': karta zginela');
           else assert(all.filter((c) => c === 'JK').length === 1, 'jest jeden Piotrus');
         }
         if (s.over) finished++;
