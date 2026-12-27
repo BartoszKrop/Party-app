@@ -41,6 +41,7 @@ npm test       # test end-to-end z 5 sztucznymi graczami
 ```
 
 ## Poza samymi grami
+- **Testowanie w pojedynkę**: w lobby „+ Boty do testów” dodaje graczy (`bots.js`), którzy klikają cokolwiek dozwolonego. Startujesz i idziesz dalej ty.
 - **Duży ekran**: telewizor lub laptop pod adresem `/tv`, po wpisaniu kodu pokoju pokazuje planszę, zegar i wyniki.
 - **Ktoś bez telefonu**: gospodarz dodaje gościa, który gra na jego telefonie (poza grami z tajnymi kartami).
 - **Po restarcie serwera** telefon gospodarza przywraca pokój, graczy i punkty (rozpoczęta runda przepada).

@@ -56,11 +56,11 @@
   const META = {
     fala: [2, 16, 15], milion: [3, 16, 15], zdanie: [3, 10, 25], czolko: [2, 16, 10], panstwa: [2, 10, 15], nuta: [2, 16, 10],
     pytania: [4, 16, 10], slowa: [4, 16, 10], wilkolak: [6, 16, 20], czarne: [2, 16, 10], kalambury: [3, 16, 15], ranking: [3, 16, 10],
-    stol: [5, 10, 30], agenci: [4, 16, 20], kontakt: [3, 10, 15], tysiac: [2, 4, 40],
+    stol: [5, 10, 30], agenci: [4, 16, 20], kontakt: [3, 10, 15], tysiac: [3, 3, 40],
     makao: [2, 8, 10], pan: [2, 4, 10], kent: [4, 10, 15], oszust: [3, 8, 15], duren: [2, 6, 15], piotrus: [2, 8, 5], list: [2, 4, 20],
   };
   const UI = window.UI;
-  const people = (g) => META[g][0] + (META[g][1] >= 16 ? '+' : '–' + META[g][1]);
+  const people = (g) => META[g][0] + (META[g][1] === META[g][0] ? '' : META[g][1] >= 16 ? '+' : '–' + META[g][1]);
   const metaLine = (g) => `<span class="meta">${UI.icon('people')}${people(g)}${UI.icon('clock')}${META[g][2]} min</span>`;
   const CARDS = ['makao', 'pan', 'kent', 'oszust', 'duren', 'piotrus', 'list', 'tysiac'];
   GAMES.pytania.short = 'Pytania'; GAMES.slowa.short = 'Słowa'; GAMES.wilkolak.short = 'Wilkołak';
@@ -430,6 +430,7 @@
       </div>
       ${window.Lobby.table(x)}
       <button class="btn ghost small" id="guest">+ Ktoś bez telefonu</button>
+      ${host ? `<button class="btn ghost small" id="addbot">+ ${Math.max(META[g][0], state.minPlayers) - here().length > 1 ? 'Boty' : 'Bot'} do testów</button>` : ''}
       ${host ? `
       <div class="card">
         ${window.Lobby.settings(s, { esc, mark: L.mark, count: here().length, wordCats: (state.wordCats || []).map((c) => c) })}
@@ -1028,6 +1029,8 @@
     });
     on('change', picker);
     on('guest', addGuest);
+    // jednym dotknięciem tylu botów, ile brakuje do tej gry, potem po jednym
+    on('addbot', () => send({ t: 'addbot', n: Math.max(1, META[state.settings.game][0] - here().length, state.minPlayers - here().length) }));
     all('[data-swipe]', (n) => FX.swipeAway(n, async () => { if (await FX.ask('Usunąć z pokoju: ' + nameOf(n.dataset.swipe) + '?', { danger: true, ok: 'Usuń' })) send({ t: 'kick', id: n.dataset.swipe }); }));
     each('kick', (id) => send({ t: 'kick', id }));
     each('as', (id) => send({ t: 'as', id }));

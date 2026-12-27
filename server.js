@@ -12,6 +12,7 @@ const { WebSocketServer } = require('ws');
 const cards = require('./cards');
 const party = require('./party');
 const nuta = require('./nuta');
+const bots = require('./bots');
 
 const PORT = process.env.PORT || 3000;
 const QUESTIONS = require('./data/questions.json');
@@ -867,7 +868,7 @@ function view(room, me) {
 // kopia pokoju dla telefonu gospodarza: po restarcie serwera można z niej odtworzyć graczy i wyniki
 function backup(room) {
   return { code: room.code, round: room.round, hostId: room.ownerId, settings: room.settings, bad: [...room.bad].slice(-200),
-    players: room.players.filter((p) => !p.left).map((p) => ({ id: p.id, name: p.name, av: p.av, col: p.col, score: p.score, fails: p.fails, lang: p.lang, owner: p.owner, guest: p.guest, th: p.th || sha(p.token) })) };
+    players: room.players.filter((p) => !p.left && !p.bot).map((p) => ({ id: p.id, name: p.name, av: p.av, col: p.col, score: p.score, fails: p.fails, lang: p.lang, owner: p.owner, guest: p.guest, th: p.th || sha(p.token) })) };
 }
 function restore(data, token) {
   const d = data || {};
@@ -1047,6 +1048,7 @@ wss.on('connection', (ws) => {
       if (r.players.filter((p) => !p.left).length >= MAX_PLAYERS) return fail('Pokój jest pełny.');
       const p = { id: rid(), token: rid() + rid(), name, ws: null, connected: true, score: 0, fails: 0, av: 0, col: 0 };
       setAvatar(p, m, r.players);
+      if (m.bot === bots.KEY) p.bot = true;
       r.players.push(p);
       attach(p, r);
       joinRunning(r, p.id);
@@ -1090,6 +1092,16 @@ wss.on('connection', (ws) => {
         setAvatar(g, {}, room.players);
         room.players.push(g);
         break;
+      }
+      case 'addbot': { // testowanie w pojedynkę: gracze, którzy klikają cokolwiek
+        if (!isHost || room.phase !== 'lobby') return;
+        const free = MAX_PLAYERS - room.players.filter((p) => !p.left).length;
+        const n = Math.min(Number.isInteger(m.n) && m.n > 0 ? m.n : 1, free);
+        if (n <= 0) return fail('Pokój jest pełny.');
+        const taken = new Set(room.players.map((p) => p.name.toLowerCase()));
+        room.botIds = room.botIds || new Set(room.players.filter((p) => p.bot).map((p) => p.id));
+        for (let i = 0; i < n; i++) if (!bots.spawn(server.address().port, room.code, taken, room.botIds)) return fail('Za dużo botów na serwerze.');
+        return;
       }
       case 'goon': { // gospodarz: gramy dalej bez rozłączonej osoby
         if (!isHost || !room.hold.delete(m.id)) return;
@@ -1365,13 +1377,17 @@ wss.on('connection', (ws) => {
         if (i >= 0 && room.phase === 'lobby') room.players.splice(i, 1);
         else { player.left = true; player.ws = null; }
         if (room.hostId === player.id) {
-          const next = room.players.find((p) => p.connected);
+          const next = room.players.find((p) => p.connected && !p.bot);
           if (next) room.hostId = next.id;
         }
         if (room.ownerId === player.id) room.ownerId = room.hostId;
         send(ws, { t: 'gone' });
         const r = room; const gone = primary.id; room = null; leave();
-        if (r.players.every((p) => p.left)) { rooms.delete(r.code); return; }
+        if (r.players.every((p) => p.left || p.bot)) { // same boty nie trzymają pokoju
+          rooms.delete(r.code);
+          for (const p of r.players) if (p.bot) send(p.ws, { t: 'gone' });
+          return;
+        }
         r.hold.delete(gone);
         wolfLeave(r, gone);
         resettle(r);
@@ -1396,7 +1412,7 @@ wss.on('connection', (ws) => {
       for (const p of r.players) if (p === player || p.owner === player.id) { p.connected = false; if (awaits(r, p.id)) r.hold.add(p.id); }
     }
     if (r.hostId === player.id) {
-      const next = r.players.find((p) => p.connected);
+      const next = r.players.find((p) => p.connected && !p.bot);
       if (next) r.hostId = next.id;
     }
     resettle(r);
