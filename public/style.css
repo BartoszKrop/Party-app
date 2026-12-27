@@ -699,6 +699,47 @@ button.lc{cursor:pointer}
 .lflip{animation:lflip .5s ease-out backwards}
 .llog{padding-left:var(--s3);border-left:3px solid #ff8fb1}
 .llog>div:last-child{color:var(--tx);font-weight:600}
+/* ostatni ruch */
+.lmove{display:flex;align-items:center;gap:var(--s3);margin:var(--s2) 0;padding:var(--s2) var(--s3);border:var(--edge);border-radius:var(--r);background:var(--card);box-shadow:var(--shadow)}
+.lmove .lmid{flex:none}
+.lmove>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;font-size:15px;line-height:1.3;overflow-wrap:anywhere}
+.lmove p{margin:0;font-size:17px}
+.lmove.atme{background:#ffe3ec;box-shadow:0 0 0 3px var(--acc),var(--shadow)}
+.lguessed{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.lbad{color:#c4263f;font-weight:800}
+.lpop{animation:lpop .45s cubic-bezier(.2,1.4,.4,1) backwards}
+/* mniejsza ręka, gdy trzeba jeszcze kogoś wskazać */
+.lhand.compact .lc{min-height:0;justify-content:center}
+.lhand.compact .lart,.lhand.compact .rest small{display:none}
+.lhand.compact .lnum{width:28px;height:28px;font-size:16px}
+.lhand.compact .lc>b{padding:0 20px}
+.lguess i{position:absolute;right:5px;top:4px;font:700 11px/1 system-ui,sans-serif}
+.lguess .none{opacity:.4;filter:grayscale(.8)}
+/* ściąga */
+.lhelpbtn{display:block;margin:var(--s2) auto;padding:8px 12px;border:0;background:none;color:var(--mut);font:600 13px/1 inherit;text-decoration:underline;cursor:pointer}
+.lhelp{display:flex;flex-direction:column;gap:6px;margin-bottom:var(--s3);padding:var(--s2) var(--s3);border:var(--edge);border-radius:var(--r);background:var(--card)}
+.lhelp>div{display:flex;align-items:center;gap:var(--s2)}.lhelp>div.none{opacity:.4}
+.lhelp p{flex:1;margin:0;min-width:0;line-height:1.2}.lhelp p small{display:block;font-size:12px;color:var(--mut)}
+.lhelp em{font:800 14px/1 Bricolage,system-ui,sans-serif}
+.lhint{text-align:center;font-size:11px;color:var(--mut)}
+/* plansza na cały ekran */
+.lover{position:fixed;inset:0;z-index:40;display:flex;overflow:auto;padding:var(--s4);text-align:center}
+.lover.lose{background:#2b1226;color:#fff}.lover.win{background:#ffd166;color:var(--ink)}
+.lover>div{margin:auto;width:100%;max-width:360px}
+.lover p,.lover p *,.lmove p,.lmove p *{color:inherit}
+.lover .em{font-size:76px;line-height:1.1}
+.lover h2{margin:var(--s2) 0;font-size:38px;line-height:1.05}
+.lover p{margin:var(--s3) 0;font-size:19px;line-height:1.35;overflow-wrap:anywhere}
+.lpair{display:flex;justify-content:center;align-items:center;gap:var(--s4);margin:var(--s4) 0;color:var(--ink)}
+.lover.lose .lvs{color:#fff}
+.lpair .lmid{scale:1.25;margin:var(--s3) var(--s2)}
+.lover .btn{margin-top:var(--s4);background:#fff;color:var(--ink)}
+.lover.go{animation:lfade .3s ease-out backwards}
+.lover.go>div{animation:lpop .6s cubic-bezier(.2,1.4,.4,1) .1s backwards}
+.lover.go.lose h2{animation:lshake .5s .55s}
+@keyframes lpop{from{transform:scale(.7);opacity:0}}
+@keyframes lfade{from{opacity:0}}
+@keyframes lshake{20%,60%{translate:-9px 0}40%,80%{translate:9px 0}}
 @keyframes lrise{from{transform:translateY(74px)}}
 @keyframes lseal{from{transform:scale(2.2);opacity:0}}
 @keyframes lflip{from{transform:perspective(500px) rotateY(90deg)}}

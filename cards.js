@@ -493,7 +493,7 @@ function startList(s) {
 function listDeal(s, first) {
   const d = shuffle(LIST_COUNT.flatMap((n, v) => Array(n).fill('L' + v)));
   Object.assign(s, { stage: 'play', deck: d, burned: d.pop(), open: s.seats.length === 2 ? d.splice(0, 3) : [],
-    discards: {}, out: [], safe: [], seen: {}, reveal: null, log: [] });
+    discards: {}, out: [], safe: [], seen: {}, why: {}, last: null, reveal: null, log: [] });
   s.round++;
   for (const id of s.seats) { s.hands[id] = [d.pop()]; s.discards[id] = []; }
   listTurn(s, first);
@@ -509,7 +509,10 @@ function listLog(s, id, txt, who) {
   s.log.push({ id, txt, who: who || null });
   if (s.log.length > 6) s.log.shift();
 }
-function listOut(s, id) {
+// „why” mówi przegranej osobie, czemu odpadła (widzi to tylko ona), „last” to ostatni ruch dla wszystkich
+function listOut(s, id, why) {
+  if (why) s.why[id] = why;
+  if (s.last) s.last.out.push(id);
   s.discards[id].push(...s.hands[id].splice(0));
   s.out.push(id);
   listLog(s, id, 'odpada z rundy');
@@ -566,12 +569,13 @@ function listAction(s, id, isHost, m) {
   remove(hand, [card]);
   s.discards[id].push(card);
   listLog(s, id, 'zagrywa: ' + LIST_NAMES[v], t);
-  if (v === 8) listOut(s, id);
+  s.last = { n: s.moves, by: id, card, target: t, guess: v === 1 && t ? m.guess : null, dropped: null, out: [] };
+  if (v === 8) listOut(s, id, { t: 'princess' });
   else if (v === 4) s.safe.push(id);
   else if (!t) { if (v !== 7) listLog(s, null, 'Nie ma kogo wskazać, karta nic nie robi.'); }
   else if (v === 1) {
     listLog(s, id, 'zgaduje: ' + LIST_NAMES[m.guess]);
-    if (power(s.hands[t][0]) === m.guess) listOut(s, t);
+    if (power(s.hands[t][0]) === m.guess) listOut(s, t, { t: 'guard', by: id, card: s.hands[t][0] });
     else listLog(s, null, 'Pudło.');
   } else if (v === 2) {
     s.seen[id] = { type: 'look', who: t, theirs: s.hands[t][0] };
@@ -579,11 +583,12 @@ function listAction(s, id, isHost, m) {
     const a = hand[0]; const b = s.hands[t][0];
     s.seen[id] = { type: 'duel', who: t, mine: a, theirs: b };
     s.seen[t] = { type: 'duel', who: id, mine: b, theirs: a };
-    if (power(a) > power(b)) listOut(s, t);
-    else if (power(b) > power(a)) listOut(s, id);
+    if (power(a) > power(b)) listOut(s, t, { t: 'duel', by: id, mine: b, theirs: a });
+    else if (power(b) > power(a)) listOut(s, id, { t: 'duel', by: t, mine: a, theirs: b });
     else listLog(s, null, 'Remis, nikt nie odpada.');
   } else if (v === 5) {
-    if (s.hands[t][0] === 'L8') listOut(s, t);
+    s.last.dropped = s.hands[t][0];
+    if (s.hands[t][0] === 'L8') listOut(s, t, { t: 'prince', by: id });
     else {
       s.discards[t].push(s.hands[t].pop());
       delete s.seen[t];
@@ -605,6 +610,7 @@ function listSkip(s) {
   remove(s.hands[id], [card]);
   s.discards[id].push(card);
   listLog(s, null, 'Gospodarz pominął turę.');
+  s.last = null;
   listNext(s);
 }
 
@@ -866,7 +872,7 @@ function view(s, id, out) {
     Object.assign(out, {
       turnId: turn ? turnId(s) : null, stage: s.stage, round: s.round, points: s.points, need: s.need,
       deckN: s.deck.length, open: s.open, discards: s.discards, out: s.out, safe: s.safe, reveal: s.reveal,
-      seen: s.seen[id] || null,
+      seen: s.seen[id] || null, why: s.why[id] || null, last: s.last,
       legal: turn && myTurn ? listLegal(hand) : [],
       targets: turn && myTurn ? Object.fromEntries(hand.map((c) => [c, listTargets(s, id, c)])) : {},
     });
