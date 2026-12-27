@@ -1004,4 +1004,7 @@ window.DICT = [
   ["Melduję ♠ i zagrywam", "Declare ♠ marriage and play", "♠-Hochzeit ansagen und spielen"],
   ["Melduję ♦ i zagrywam", "Declare ♦ marriage and play", "♦-Hochzeit ansagen und spielen"],
   ["Melduję ♣ i zagrywam", "Declare ♣ marriage and play", "♣-Hochzeit ansagen und spielen"],
+  ["+ Bot do testów","+ Test bot","+ Testbot"],
+  ["+ Boty do testów","+ Test bots","+ Testbots"],
+  ["Za dużo botów na serwerze.","Too many bots on the server.","Zu viele Bots auf dem Server."],
 ];

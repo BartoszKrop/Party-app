@@ -1,5 +1,6 @@
 'use strict';
 process.env.WOLF_THINK_MS = '300';
+process.env.BOT_MS = '30';
 process.env.OSZUST_MS = '0';
 // Test end-to-end: 5 graczy, runda pytan, glosowanie, wynik, runda slow, rejoin.
 const assert = require('assert');
@@ -368,6 +369,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   await lateAndHost(port);
   await badRequests(port);
+  await botsPlay(port);
   await remoteAndFixes(port);
   await languages(port);
   await songs(port);
@@ -804,6 +806,31 @@ async function lateAndHost(port) {
   c[1].send({ t: 'p', a: 'draft', i: 0, v: letter + 'x', no, l: letter }); await wait(50);
   assert.strictEqual(c[0].state, seen, 'bez odswiezania');
   for (const x of c) x.ws.close();
+}
+// Jeden człowiek i boty: każda gra karciana dochodzi dalej, błędów brak, po wyjściu pokój znika.
+async function botsPlay(port) {
+  const { rooms } = require('./server');
+  const h = client(port); await h.open; h.send({ t: 'create', name: 'Tester' }); await wait(60);
+  h.send({ t: 'settings', game: 'tysiac' }); await wait(40);
+  h.send({ t: 'addbot', n: 2 }); await wait(250);
+  assert.strictEqual(h.state.players.length, 3, 'boty dolaczyly');
+  h.send({ t: 'start' });
+  const { move } = require('./bots'); const mem = {};
+  const room = rooms.get(h.code);
+  for (let i = 0; i < 300 && !(room.s && room.s.stage === 'point'); i++) {
+    const m = h.state.phase === 'show' && move(h.state, h.me, mem, 60000, { bots: room.botIds });
+    if (m) h.send(m);
+    await wait(30);
+  }
+  assert.strictEqual(room.s.stage, 'point', 'rozdanie z botami dochodzi do konca');
+  for (const g of ['makao', 'pan', 'oszust', 'duren', 'piotrus', 'list', 'kent', 'zdanie', 'fala', 'milion', 'czolko', 'panstwa', 'kalambury', 'ranking', 'stol', 'agenci', 'wilkolak', 'slowa']) {
+    h.send({ t: 'lobby' }); await wait(30);
+    h.send({ t: 'settings', game: g }); h.send({ t: 'start' }); await wait(g === 'wilkolak' ? 600 : 150);
+    assert.notStrictEqual(h.state.phase, 'lobby', g + ': start z botami');
+  }
+  h.send({ t: 'leave' }); await wait(400);
+  assert(!rooms.has(h.code), 'boty wychodza za czlowiekiem');
+  h.ws.close();
 }
 async function badRequests(port) {
   const http = require('http');
