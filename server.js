@@ -531,7 +531,7 @@ function wolfView(room, me, v) {
 }
 
 // ---------- Narzedzia narratora (czarne, kalambury, ranking) ----------
-const SHOW_MIN = { czarne: 1, kalambury: 1, ranking: 1, stol: 1, agenci: 1, makao: 1, pan: 1, oszust: 1, piotrus: 1, kent: 1, duren: 1, fala: 1, milion: 1, zdanie: 1, czolko: 1, panstwa: 1, nuta: 1 };
+const SHOW_MIN = { czarne: 1, kalambury: 1, ranking: 1, stol: 1, agenci: 1, makao: 1, pan: 1, oszust: 1, piotrus: 1, kent: 1, duren: 1, list: 1, fala: 1, milion: 1, zdanie: 1, czolko: 1, panstwa: 1, nuta: 1 };
 const isShow = (g) => Object.prototype.hasOwnProperty.call(SHOW_MIN, g);
 function minFor(game) {
   if (game === 'wilkolak') return WOLF_MIN;

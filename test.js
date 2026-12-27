@@ -327,7 +327,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // --- samotny gracz: kazda gra da sie wystartowac ---
   const solo = client(port); await solo.open;
   solo.send({ t: 'create', name: 'Solo' }); await wait(80);
-  for (const g of ['pytania', 'slowa', 'wilkolak', 'czarne', 'kalambury', 'ranking', 'stol', 'agenci', 'makao', 'pan', 'oszust', 'piotrus', 'kent', 'duren', 'fala', 'milion', 'zdanie', 'czolko', 'panstwa', 'nuta']) {
+  for (const g of ['pytania', 'slowa', 'wilkolak', 'czarne', 'kalambury', 'ranking', 'stol', 'agenci', 'makao', 'pan', 'oszust', 'piotrus', 'kent', 'duren', 'list', 'fala', 'milion', 'zdanie', 'czolko', 'panstwa', 'nuta']) {
     solo.send({ t: 'lobby' }); await wait(40);
     solo.send({ t: 'settings', game: g }); await wait(40);
     solo.send({ t: 'start' }); await wait(80);
@@ -373,6 +373,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await songs(port);
   timedRules();
   oszustRules();
+  listRules();
   makaoKings();
   kentRules();
   durenRules();
@@ -424,6 +425,28 @@ function makaoKings() {
   cards.action(s, at(s, 1), false, { a: 'take' });
   assert.strictEqual(s.turn, 0);
 }
+function listRules() {
+  const cards = require('./cards');
+  const s = cards.start('list', ['a', 'b', 'c']); const [x, y, z] = s.seats;
+  const set = (hx, hy, hz) => { Object.assign(s, { turn: 0, stage: 'play', out: [], safe: [], deck: ['L1', 'L1', 'L1'] }); s.hands = { [x]: hx, [y]: [hy], [z]: [hz] }; };
+  const play = (m) => cards.action(s, x, false, { a: 'play', ...m });
+  set(['L7', 'L5'], 'L2', 'L3');
+  assert(play({ card: 'L5', target: y }), 'list: Hrabina jest obowiazkowa');
+  set(['L1', 'L2'], 'L8', 'L3');
+  assert(play({ card: 'L1', target: y }), 'list: Strazniczka wymaga zgadywanej karty');
+  assert.strictEqual(play({ card: 'L1', target: y, guess: 8 }), null);
+  assert(s.out.includes(y), 'list: trafione zgadniecie eliminuje');
+  set(['L2', 'L4'], 'L6', 'L3');
+  assert.strictEqual(play({ card: 'L2', target: y }), null);
+  const v = {}; cards.view(s, x, v); const w = {}; cards.view(s, z, w);
+  assert.strictEqual(v.seen.theirs, 'L6', 'list: Kaplan pokazuje karte');
+  assert.strictEqual(w.seen, null, 'list: inni jej nie widza');
+  set(['L5', 'L2'], 'L8', 'L3');
+  assert.strictEqual(play({ card: 'L5', target: y }), null);
+  assert(s.out.includes(y), 'list: wyrzucona Ksiezniczka');
+  console.log('  list milosny: zasady OK');
+}
+
 function oszustRules() {
   const cards = require('./cards');
   const s = cards.start('oszust', ['a', 'b', 'c']); const [x, y, z] = s.seats; s.turn = 0;
@@ -552,8 +575,8 @@ function fuzzCards() {
   const cards = require('./cards');
   const R = (n) => Math.floor(Math.random() * n);
   const one = (a) => a[R(a.length)];
-  const total = { makao: 52, pan: 24, oszust: 52, piotrus: 53, kent: 52, duren: 36 };
-  const sizes = { makao: [1, 2, 5, 8], pan: [1, 2, 3, 4], oszust: [1, 2, 4, 8], piotrus: [2, 3, 8], kent: [1, 4, 7, 10], duren: [1, 2, 4, 6] };
+  const total = { makao: 52, pan: 24, oszust: 52, piotrus: 53, kent: 52, duren: 36, list: 16 };
+  const sizes = { makao: [1, 2, 5, 8], pan: [1, 2, 3, 4], oszust: [1, 2, 4, 8], piotrus: [2, 3, 8], kent: [1, 4, 7, 10], duren: [1, 2, 4, 6], list: [1, 2, 3, 4] };
   for (const kind of cards.CARD_GAMES) {
     for (const n of sizes[kind]) {
       let finished = 0;
@@ -603,15 +626,23 @@ function fuzzCards() {
             } else if (w.legal.length && R(3)) assert.strictEqual(cards.action(s, p, false, { a: 'play', cards: [w.legal[0]] }), null);
             else cards.action(s, p, false, { a: R(200) ? 'pass' : 'skip' });
             if (R(300) === 0) cards.action(s, p, true, { a: 'skip' });
+          } else if (kind === 'list') {
+            if (s.stage === 'point') cards.action(s, id, true, { a: 'deal' });
+            else {
+              const c = one(v.legal);
+              assert.strictEqual(cards.action(s, id, false, { a: 'play', card: c, target: v.targets[c].length ? one(v.targets[c]) : null, guess: 2 + R(7) }), null);
+              if (R(50) === 0) cards.action(s, id, true, { a: 'skip' });
+            }
           } else {
             cards.action(s, id, false, { a: 'pick', i: R(v.targetN) });
           }
           const all = Object.values(s.hands).flat()
             .concat(s.kind === 'makao' ? s.pile.concat(s.deck) : s.pile || [])
             .concat(kind === 'kent' ? s.table.concat(s.deck, s.discard) : [])
+            .concat(kind === 'list' ? s.deck.concat(s.open, s.burned || [], Object.values(s.discards).flat()) : [])
             .concat(kind === 'duren' ? s.deck.concat(s.table.flatMap((t) => (t.d ? [t.a, t.d] : [t.a]))) : []);
-          assert.strictEqual(new Set(all).size, all.length, kind + ': duplikat karty');
-          if (kind !== 'piotrus') assert.strictEqual(all.length + (s.out || 0), total[kind], kind + ': karta zginela');
+          if (kind !== 'list') assert.strictEqual(new Set(all).size, all.length, kind + ': duplikat karty'); // w Liście miłosnym karty się powtarzają
+          if (kind !== 'piotrus') assert.strictEqual(all.length + (kind === 'list' ? 0 : s.out || 0), total[kind], kind + ': karta zginela');
           else assert(all.filter((c) => c === 'JK').length === 1, 'jest jeden Piotrus');
         }
         if (s.over) finished++;
@@ -756,7 +787,7 @@ async function lateAndHost(port) {
     return c[3].state;
   };
   for (const g of ['fala', 'milion', 'zdanie', 'czolko', 'panstwa', 'agenci']) assert(!(await go(g)).watching, g + ': gra od razu');
-  for (const g of ['makao', 'pan', 'kent', 'oszust', 'duren', 'piotrus', 'stol']) assert((await go(g)).watching, g + ': oglada');
+  for (const g of ['makao', 'pan', 'kent', 'oszust', 'duren', 'piotrus', 'list', 'stol']) assert((await go(g)).watching, g + ': oglada');
   // panstwa: wpisywanie nie odswieza innych
   await go('panstwa'); const { letter, no } = c[1].state.s; const seen = c[0].state;
   c[1].send({ t: 'p', a: 'draft', i: 0, v: letter + 'x', no, l: letter }); await wait(50);

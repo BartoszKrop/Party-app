@@ -36,6 +36,7 @@
     piotrus: { name: 'Piotruś', desc: 'Ciągniecie od siebie karty i zbieracie pary. Kto zostanie z Piotrusiem? Do 8 osób.', short: 'Piotruś' },
   });
   Object.assign(GAMES, {
+    list: { name: 'List miłosny', desc: 'Jedna karta w ręce, dobierasz drugą i jedną zagrywasz. Zostań ostatni albo z najsilniejszą kartą. 2–4 osoby.', short: 'List miłosny' },
     kent: { name: 'Kent', desc: 'W parach zbieracie cztery takie same karty i dajecie partnerowi tajny znak. Wszyscy grają naraz.', short: 'Kent' },
     duren: { name: 'Dureń', desc: 'Atakujesz i bronisz się wyższą kartą albo atutem. Kto zostanie z kartami, jest durniem.', short: 'Dureń' },
   });
@@ -55,12 +56,12 @@
     fala: [2, 16, 15], milion: [3, 16, 15], zdanie: [3, 10, 25], czolko: [2, 16, 10], panstwa: [2, 10, 15], nuta: [2, 16, 10],
     pytania: [4, 16, 10], slowa: [4, 16, 10], wilkolak: [6, 16, 20], czarne: [2, 16, 10], kalambury: [3, 16, 15], ranking: [3, 16, 10],
     stol: [5, 10, 30], agenci: [4, 16, 20], kontakt: [3, 10, 15], tysiac: [2, 4, 40],
-    makao: [2, 8, 10], pan: [2, 4, 10], kent: [4, 10, 15], oszust: [3, 8, 15], duren: [2, 6, 15], piotrus: [2, 8, 5],
+    makao: [2, 8, 10], pan: [2, 4, 10], kent: [4, 10, 15], oszust: [3, 8, 15], duren: [2, 6, 15], piotrus: [2, 8, 5], list: [2, 4, 20],
   };
   const UI = window.UI;
   const people = (g) => META[g][0] + (META[g][1] >= 16 ? '+' : '–' + META[g][1]);
   const metaLine = (g) => `<span class="meta">${UI.icon('people')}${people(g)}${UI.icon('clock')}${META[g][2]} min</span>`;
-  const CARDS = ['makao', 'pan', 'kent', 'oszust', 'duren', 'piotrus'];
+  const CARDS = ['makao', 'pan', 'kent', 'oszust', 'duren', 'piotrus', 'list'];
   GAMES.pytania.short = 'Pytania'; GAMES.slowa.short = 'Słowa'; GAMES.wilkolak.short = 'Wilkołak';
   const SHOW = ['czarne', 'kalambury', 'ranking', 'stol', 'agenci', ...CARDS, ...ROUNDS];
   const ROLES = {
@@ -73,7 +74,7 @@
   const PARTY = ['nuta', 'fala', 'zdanie', 'milion', 'czolko', 'panstwa', 'pytania', 'slowa', 'wilkolak', 'czarne', 'kalambury', 'ranking', 'stol', 'agenci', 'kontakt'];
   // każda gra ma swój kolor: kafelek, nagłówek, zakryta karta
   const TINT = { nuta: '#c3e65a', fala: '#3ed6c4', zdanie: '#ff7a70', milion: '#ffd166', czolko: '#ffa24d', panstwa: '#7cb3ff', pytania: '#a78bff', slowa: '#f79be0', wilkolak: '#a9b4e8',
-    czarne: '#ff7a70', kalambury: '#6fdc8c', ranking: '#ffd166', stol: '#ffa24d', agenci: '#7cb3ff', kontakt: '#3ed6c4', tysiac: '#ffd166' };
+    czarne: '#ff7a70', kalambury: '#6fdc8c', ranking: '#ffd166', stol: '#ffa24d', agenci: '#7cb3ff', kontakt: '#3ed6c4', tysiac: '#ffd166', list: '#ff8fb1' };
   const tint = (g) => `--c:${TINT[g] || '#5fd6a0'}`;
   let howMany = 0; // filtr „ile was jest”, 0 = bez filtra
 
