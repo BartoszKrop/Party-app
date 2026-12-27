@@ -1037,4 +1037,6 @@ window.DICT = [
   ["📖 Ściąga: co robią karty i co zostało", "📖 Cheat sheet: what cards do and what's left", "📖 Spickzettel: Kartenwirkung und Rest"],
   ["Ściąga: co robią karty i co zostało", "Cheat sheet: what cards do and what's left", "Spickzettel: Kartenwirkung und Rest"],
   ["Ile kopii nie leży jeszcze na stole", "Copies not yet on the table", "Kopien, die noch nicht offen liegen"],
+  ["Ściąga kart","Card cheat sheet","Karten-Spickzettel"],
+  ["Zamknij","Close","Schließen"],
 ];

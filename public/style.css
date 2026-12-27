@@ -716,10 +716,13 @@ button.lc{cursor:pointer}
 .lguess i{position:absolute;right:5px;top:4px;font:700 11px/1 system-ui,sans-serif}
 .lguess .none{opacity:.4;filter:grayscale(.8)}
 /* ściąga */
-.lhelpbtn{display:block;margin:var(--s2) auto;padding:8px 12px;border:0;background:none;color:var(--mut);font:600 13px/1 inherit;text-decoration:underline;cursor:pointer}
-.lhelp{display:flex;flex-direction:column;gap:6px;margin-bottom:var(--s3);padding:var(--s2) var(--s3);border:var(--edge);border-radius:var(--r);background:var(--card)}
+.lq{flex:none;width:40px;height:40px;border:var(--edge);border-radius:50%;background:var(--card);box-shadow:2px 2px 0 var(--ink);font:800 21px/1 Bricolage,system-ui,sans-serif;cursor:pointer}
+.lright{justify-self:end;display:flex;align-items:center;gap:var(--s2)}
+.lqrow{display:flex;justify-content:flex-end;margin:var(--s2) 0}
+.lsheet{position:fixed;inset:0;z-index:35;display:flex;overflow:auto;padding:var(--s3);background:#1d1a2b99}
+.lhelp{display:flex;flex-direction:column;gap:6px;width:100%;max-width:380px;margin:auto;padding:var(--s3);border:var(--edge);border-radius:var(--r);background:var(--card)}
 .lhelp>div{display:flex;align-items:center;gap:var(--s2)}.lhelp>div.none{opacity:.4}
-.lhelp p{flex:1;margin:0;min-width:0;line-height:1.2}.lhelp p small{display:block;font-size:12px;color:var(--mut)}
+.lhelp p{flex:1;color:var(--ink);text-align:left;margin:0;min-width:0;line-height:1.2}.lhelp p small{display:block;font-size:12px;color:var(--mut)}
 .lhelp em{font:800 14px/1 Bricolage,system-ui,sans-serif}
 .lhint{text-align:center;font-size:11px;color:var(--mut)}
 /* plansza na cały ekran */

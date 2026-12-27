@@ -298,7 +298,7 @@
   // ile kopii karty nie leży jeszcze odkrytych
   const loveLeft = (s, v, more) => LCOUNT[v] - [...Object.values(s.discards).flat(), ...s.open, ...(more || [])].filter((c) => power(c) === v).length;
   function loveHelp(s) {
-    return `<div class="lhelp">${[1, 2, 3, 4, 5, 6, 7, 8].map((v) => `<div class="${loveLeft(s, v) ? '' : 'none'}">${loveMini('L' + v)}<p><b>${LIST[v][0]}</b><small>${LIST[v][1]}</small></p><em>${loveLeft(s, v)}/${LCOUNT[v]}</em></div>`).join('')}<small class="lhint">Ile kopii nie leży jeszcze na stole</small></div>`;
+    return `<div class="lsheet" data-lclose><div class="lhelp" role="dialog" aria-label="Ściąga kart">${[1, 2, 3, 4, 5, 6, 7, 8].map((v) => `<div class="${loveLeft(s, v) ? '' : 'none'}">${loveMini('L' + v)}<p><b>${LIST[v][0]}</b><small>${LIST[v][1]}</small></p><em>${loveLeft(s, v)}/${LCOUNT[v]}</em></div>`).join('')}<small class="lhint">Ile kopii nie leży jeszcze na stole</small><button class="btn ghost" data-lhelp>Zamknij</button></div></div>`;
   }
   // ostatni ruch dużymi literami: kto, czym, na kogo i co z tego wyszło
   function loveMove(x) {
@@ -367,11 +367,13 @@
     const playing = s.seats.includes(me);
     const mine = !s.over && s.turnId === me;
     const players = lovePlayers(x);
+    const helpBtn = '<button class="lq" data-lhelp aria-label="Ściąga kart">?</button>';
+    const help = lhelp ? loveHelp(s) : '';
     const logs = s.log.length ? `<div class="klog llog">${s.log.map((l) => `<div>${l.id ? '<b>' + esc(nameOf(l.id)) + '</b> ' : ''}<span>${esc(l.txt)}</span>${l.who ? ' → <b>' + esc(nameOf(l.who)) + '</b>' : ''}</div>`).join('')}</div>` : '';
 
     if (s.stage === 'point') {
       const next = s.over ? '' : x.isHost ? '<button class="btn red" data-k="deal">Następna runda</button>' : '<p class="mid">Czekamy na gospodarza…</p>';
-      return `${loveEnd(x)}${loveMove(x)}${loveSeen(x)}${players}${logs}${dock(next)}${loveOver(x)}`;
+      return `${loveEnd(x)}${loveMove(x)}${loveSeen(x)}${players}${logs}<div class="lqrow">${helpBtn}</div>${dock(next)}${help}${loveOver(x)}`;
     }
 
     if (pickL && (!mine || !s.legal.includes(s.hand[pickL.i]))) pickL = null;
@@ -399,12 +401,11 @@
     }
     const table = `<div class="ltable"><div class="ldeck"><span class="lback ${s.deckN > 1 ? 'more' : ''}">${s.deckN}</span><small>w talii</small></div>
       <div class="turn ${mine ? 'me' : ''}">${mine ? 'Twoja tura!' : 'Tura: ' + esc(nameOf(s.turnId))}</div>
-      ${s.open.length ? `<div class="lopen"><span>${s.open.map((c) => loveMini(c)).join('')}</span><small>odłożone</small></div>` : '<div></div>'}</div>`;
+      <div class="lright">${s.open.length ? `<div class="lopen"><span>${s.open.map((c) => loveMini(c)).join('')}</span><small>odłożone</small></div>` : ''}${helpBtn}</div></div>`;
     const skip = x.isHost && !mine ? '<button class="back" data-k="skip">⏭ Pomiń turę (gdy ktoś się zawiesił)</button>' : '';
-    const help = `<button class="lhelpbtn" data-lhelp aria-expanded="${lhelp}">${lhelp ? 'Schowaj ściągę' : '📖 Ściąga: co robią karty i co zostało'}</button>${lhelp ? loveHelp(s) : ''}`;
     // w trakcie celowania chowamy resztę, żeby karty i przyciski zmieściły się na jednym ekranie
     const busy = pickL && (s.targets[s.hand[pickL.i]] || []).length;
-    return `${players}${table}${busy ? '' : loveMove(x)}${loveSeen(x)}${myCards}${busy ? '' : help}${dock(act)}${logs}${skip}${loveOver(x)}`;
+    return `${players}${table}${busy ? '' : loveMove(x)}${loveSeen(x)}${myCards}${dock(act)}${logs}${skip}${help}${loveOver(x)}`;
   }
 
   // ---------- Tysiąc ----------
@@ -501,6 +502,7 @@
     all('[data-love-play]', () => love());
     all('[data-lok]', (b) => { lshut.add(b.dataset.lok); rerender(); });
     all('[data-lhelp]', () => { lhelp = !lhelp; rerender(); });
+    all('[data-lclose]', (b) => { b.onclick = (e) => { if (e.target === b) { lhelp = false; rerender(); } }; });
     all('[data-tys]', (b) => { const c = b.dataset.tys; if (!s.legal.includes(c)) return; tsel = tsel === c ? null : c; rerender(); });
     all('[data-tgive]', (b) => { const card = tsel; tsel = null; send({ t: 'k', a: 'give', card, to: b.dataset.tgive }); });
     all('[data-tdecl]', (b) => send({ t: 'k', a: 'declare', v: Number(b.dataset.tdecl) }));
