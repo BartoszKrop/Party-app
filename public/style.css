@@ -552,6 +552,7 @@ body.tv .dial{max-height:55vh}
 /* ---------- Tysiąc: tabelka ---------- */
 .tname{display:block;margin-bottom:var(--s2)}
 .ttab{width:100%;border-collapse:collapse;table-layout:fixed;text-align:center;font-variant-numeric:tabular-nums}
+.ttab th:first-child,.ttab td:first-child{width:36%;overflow-wrap:anywhere;text-align:left}
 .ttab th,.ttab td{padding:var(--s1) 2px;border-bottom:1px solid var(--line);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ttab th{font-size:var(--fs-s)}
 .ttab th:first-child,.ttab td:first-child{width:28px;color:var(--mut);font-size:var(--fs-s)}
